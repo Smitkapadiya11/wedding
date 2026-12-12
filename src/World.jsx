@@ -526,7 +526,7 @@ function Mandap({ low, lang, fr }) {
       <Curtain position={[-2.0, 2.2, 2.3]} rotation={[0, 0.35, 0]} />
       <Curtain position={[2.0, 2.2, 2.3]} rotation={[0, -0.35, 0]} />
       <mesh position-y={0.6} material={M.goldDark}><cylinderGeometry args={[0.45, 0.32, 0.32, 4]} /></mesh>
-      <Fire position={[0, 0.78, 0]} low={low} />
+      <Fire key={low ? "lo" : "hi"} position={[0, 0.78, 0]} low={low} />
       <Samai position={[-2.9, 0.44, 2.9]} scale={1.1} /><Samai position={[2.9, 0.44, 2.9]} scale={1.1} />
       {[-1.4, 1.4].map((x) => <Bell key={x} position={[x, 3.92, 2.62]} len={0.35} />)}
       <MangalKalash position={[0.95, 0.45, 0.95]} />
@@ -685,8 +685,8 @@ export default function World({ guest, low, lang, fr }) {
       <Corridor low={low} lang={lang} fr={fr} />
       <Mandap low={low} lang={lang} fr={fr} />
       <Sky bloom={bloom} />
-      <Fireworks low={low} />
-      <Petals count={low ? 130 : 260} />
+      <Fireworks key={low ? "lo" : "hi"} low={low} />
+      <Petals key={low ? "lo" : "hi"} count={low ? 130 : 260} />
       <EffectComposer multisampling={0} enableNormalPass={false}>
         {Q === "hd" ? <N8AO aoRadius={0.9} distanceFalloff={0.8} intensity={2.2} quality="medium" halfRes /> : <></>}
         <Bloom ref={bloom} mipmapBlur intensity={0.75} luminanceThreshold={1.05} luminanceSmoothing={0.25} radius={0.7} />
