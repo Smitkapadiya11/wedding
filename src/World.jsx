@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { useMemo, useRef, useLayoutEffect, useEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Stars, Environment, Lightformer, MeshReflectorMaterial, Sparkles } from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
+import { Stars, Environment, MeshReflectorMaterial, Sparkles, useGLTF } from "@react-three/drei";
+import { EffectComposer, Bloom, Vignette, N8AO, ToneMapping, SMAA, HueSaturation, BrightnessContrast } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { S } from "./store";
 import { W } from "./config";
 import * as TX from "./textures";
@@ -24,27 +25,46 @@ function useDisposable(make, deps) {
   return v;
 }
 
-/* ---------- shared materials & geometry ---------- */
+/* ---------- HD PBR materials (textures baked in Blender, see /assets) ---------- */
+export const Q = typeof window !== "undefined" && (innerWidth < 760 || matchMedia("(pointer: coarse)").matches) ? "sd" : "hd";
+const TL = new THREE.TextureLoader();
+function tx(file, rep = [1, 1], srgb = false) {
+  const t = TL.load(`./tex/${Q}/${file}.webp`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); t.anisotropy = Q === "hd" ? 8 : 4;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return t;
+}
+function pbr(name, rep, extra = {}) {
+  const o = { map: tx(`${name}_col`, rep, true), normalMap: tx(`${name}_nrm`, rep), roughnessMap: tx(`${name}_rgh`, rep) };
+  if (extra.mtl) o.metalnessMap = tx(`${name}_mtl`, rep);
+  return o;
+}
 const glow = TX.glowTexture();
 const M = {
-  gold: new THREE.MeshStandardMaterial({ color: "#e0ab4c", metalness: 1, roughness: 0.2 }),
-  goldDark: new THREE.MeshStandardMaterial({ color: "#a8742a", metalness: 1, roughness: 0.35 }),
-  stone: new THREE.MeshStandardMaterial({ color: "#e2d3ba", roughness: 0.5 }),
-  brass: new THREE.MeshStandardMaterial({ color: "#d9a441", metalness: 1, roughness: 0.25, side: THREE.DoubleSide }),
-  plinth: new THREE.MeshStandardMaterial({ color: "#efe3cf", roughness: 0.35, metalness: 0.05 }),
-  velvet: new THREE.MeshPhysicalMaterial({ color: "#7a0c1e", roughness: 0.9, sheen: 1, sheenColor: new THREE.Color("#ff8fa8"), sheenRoughness: 0.35 }),
-  velvetRed: new THREE.MeshPhysicalMaterial({ color: "#a3001b", roughness: 0.85, sheen: 1, sheenColor: new THREE.Color("#ffb0c0"), sheenRoughness: 0.4 }),
-  clay: new THREE.MeshStandardMaterial({ color: "#a4502a", roughness: 0.8 }),
-  copper: new THREE.MeshStandardMaterial({ color: "#c46a2c", metalness: 0.9, roughness: 0.28 }),
-  coconut: new THREE.MeshStandardMaterial({ color: "#6b3b1a", roughness: 0.95 }),
-  leaf: new THREE.MeshStandardMaterial({ color: "#2f8a22", roughness: 0.6, side: THREE.DoubleSide }),
+  gold: new THREE.MeshStandardMaterial({ ...pbr("gold", [2, 2]), metalness: 1, roughness: 1, normalScale: new THREE.Vector2(0.5, 0.5) }),
+  goldDark: new THREE.MeshStandardMaterial({ ...pbr("gold", [2, 2]), color: "#b9874a", metalness: 1, roughness: 1.2 }),
+  stone: new THREE.MeshStandardMaterial({ ...pbr("relief", [0.62, 0.62]), roughness: 1, normalScale: new THREE.Vector2(0.9, 0.9) }),
+  marble: new THREE.MeshStandardMaterial({ ...pbr("marble", [1, 1]), roughness: 1 }),
+  brass: new THREE.MeshStandardMaterial({ ...pbr("brass", [2, 2]), metalness: 1, roughness: 1, side: THREE.DoubleSide }),
+  plinth: new THREE.MeshStandardMaterial({ ...pbr("marble", [3, 1]), roughness: 1 }),
+  velvet: new THREE.MeshPhysicalMaterial({ ...pbr("velvet", [3, 3]), roughness: 1, sheen: 1, sheenColor: new THREE.Color("#ff8fa8"), sheenRoughness: 0.35 }),
+  velvetRed: new THREE.MeshPhysicalMaterial({ ...pbr("velvet", [4, 2]), roughness: 1, sheen: 1, sheenColor: new THREE.Color("#ffb0c0"), sheenRoughness: 0.4 }),
+  clay: new THREE.MeshStandardMaterial({ ...pbr("clay", [2, 2]), roughness: 1 }),
+  copper: new THREE.MeshStandardMaterial({ ...pbr("brass", [2, 2]), color: "#e08a5a", metalness: 1, roughness: 0.9 }),
+  coconut: new THREE.MeshStandardMaterial({ ...pbr("wood", [1, 3]), color: "#9a6a44", roughness: 1 }),
+  leaf: new THREE.MeshStandardMaterial({ map: tx("leaf_col", [1, 1], true), normalMap: tx("leaf_nrm"), alphaTest: 0.5, roughness: 0.55, side: THREE.DoubleSide }),
   mirror: new THREE.MeshStandardMaterial({ color: "#ffffff", metalness: 1, roughness: 0.04 }),
-  lamp: new THREE.MeshStandardMaterial({ color: "#ffb347", emissive: new THREE.Color("#ffa040"), emissiveIntensity: 6, toneMapped: false }),
-  flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.2, 0.6), toneMapped: false }),
-  sprite: new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(2.2, 1.1, 0.35), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true }),
-  wax: new THREE.MeshPhysicalMaterial({ color: "#a30a1c", roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15, transparent: true }),
-  garbo: new THREE.MeshStandardMaterial({ color: "#7a2e12", roughness: 0.7, emissive: new THREE.Color("#ffb050"), emissiveMap: TX.garboTexture(), emissiveIntensity: 3.6 }),
-  pen: ["#c8102e", "#ffc21a", "#1e8f4e", "#ff6a00"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide })),
+  lamp: new THREE.MeshStandardMaterial({ color: "#ffb347", emissive: new THREE.Color("#ffa040"), emissiveIntensity: 5, toneMapped: false }),
+  flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.6, 0.8), toneMapped: false }),
+  sprite: new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 0.8, 0.28), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true }),
+  wax: new THREE.MeshPhysicalMaterial({ color: "#a30a1c", roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15, transparent: true, normalMap: tx("clay_nrm", [1, 1]), normalScale: new THREE.Vector2(0.4, 0.4) }),
+  garbo: new THREE.MeshStandardMaterial({ ...pbr("clay", [3, 1]), emissive: new THREE.Color("#ffb050"), emissiveMap: TX.garboTexture(), emissiveIntensity: 3.2, roughness: 1 }),
+  pen: ["#c8102e", "#ffc21a", "#1e8f4e", "#ff6a00"].map((c) => new THREE.MeshStandardMaterial({ ...pbr("velvet", [1, 1]), color: c, roughness: 1, side: THREE.DoubleSide })),
+  flower: (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
+    // light passing through petals: a soft self-glow from the petal colour (cheap subsurface look)
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.42;"); };
+    return m; })(),
+  door: new THREE.MeshStandardMaterial({ ...pbr("door", [1, 1], { mtl: true }), metalness: 1, roughness: 1 }),
 };
 const DIYA = new THREE.LatheGeometry(V2([[0, 0], [0.06, 0.005], [0.11, 0.04], [0.13, 0.075], [0.115, 0.08], [0.08, 0.045], [0, 0.04]]), 28);
 const KALASH = new THREE.LatheGeometry(V2([[0, 0], [0.18, 0.02], [0.24, 0.16], [0.16, 0.32], [0.08, 0.36], [0.12, 0.42], [0.05, 0.5], [0.02, 0.75], [0, 0.78]]), 24);
@@ -53,42 +73,71 @@ const GARBO = new THREE.LatheGeometry(V2([[0, 0], [0.11, 0], [0.2, 0.06], [0.25,
 const MKALASH = new THREE.LatheGeometry(V2([[0, 0], [0.12, 0], [0.2, 0.06], [0.24, 0.17], [0.2, 0.28], [0.11, 0.33], [0.1, 0.36], [0.14, 0.39], [0.13, 0.4]]), 32);
 const BELL = new THREE.LatheGeometry(V2([[0.13, 0], [0.125, 0.02], [0.1, 0.06], [0.085, 0.14], [0.075, 0.2], [0.05, 0.24], [0.0, 0.25]]), 24);
 const SAMAI = new THREE.LatheGeometry(V2([[0, 0], [0.26, 0], [0.27, 0.03], [0.2, 0.06], [0.07, 0.1], [0.05, 0.25], [0.09, 0.3], [0.05, 0.35], [0.04, 1.0], [0.08, 1.04], [0.04, 1.08], [0.04, 1.15], [0.2, 1.2], [0.22, 1.24], [0.05, 1.22], [0, 1.22]]), 28);
-const LEAF = (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(0.07, -0.15, 0, -0.34); s.quadraticCurveTo(-0.07, -0.15, 0, 0); return new THREE.ShapeGeometry(s, 8); })();
+const LEAF = (() => { const g = new THREE.PlaneGeometry(0.16, 0.36, 1, 4); g.translate(0, -0.18, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getY(i) / -0.36) * Math.PI) * 0.02); g.computeVertexNormals(); return g; })();
 const PENNANT = (() => { const s = new THREE.Shape(); s.moveTo(-0.15, 0); s.lineTo(0.15, 0); s.lineTo(0, -0.3); s.closePath(); return new THREE.ShapeGeometry(s); })();
 const ARCH = { W: 7, H: 7.2, w: 4.4, h: 3.6, peak: 5.7 };
-function archShape({ W: aw, H, w, h, peak }) {
-  const s = new THREE.Shape();
-  s.moveTo(-aw / 2, 0); s.lineTo(-w / 2, 0); s.lineTo(-w / 2, h);
-  s.quadraticCurveTo(-w / 2, peak - 0.55, 0, peak); s.quadraticCurveTo(w / 2, peak - 0.55, w / 2, h);
+// Pointed arch with nine cusps (the multifoil arch of Mughal and Gujarati palaces).
+function archCurve({ w, h, peak }, n = 9) {
+  const c = new THREE.Path(); c.moveTo(-w / 2, h); c.quadraticCurveTo(-w / 2, peak - 0.55, 0, peak); c.quadraticCurveTo(w / 2, peak - 0.55, w / 2, h);
+  return c.getSpacedPoints(n);
+}
+function archShape(A) {
+  const { W: aw, H, w, h } = A; const s = new THREE.Shape(); const pts = archCurve(A);
+  s.moveTo(-aw / 2, 0); s.lineTo(-w / 2, 0); s.lineTo(pts[0].x, pts[0].y);
+  const cx = 0, cy = h * 0.82;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const dx = cx - mx, dy = cy - my, l = Math.hypot(dx, dy) || 1, d = 0.16;
+    s.quadraticCurveTo(mx + (dx / l) * d, my + (dy / l) * d, b.x, b.y);
+  }
   s.lineTo(w / 2, 0); s.lineTo(aw / 2, 0); s.lineTo(aw / 2, H); s.lineTo(-aw / 2, H); s.closePath();
   return s;
+}
+const FLUTE = (() => { const g = new THREE.CylinderGeometry(0.16, 0.18, 1, 48, 1, true); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z) * (1 - 0.06 * Math.max(0, Math.cos(a * 16))); p.setX(i, Math.cos(a) * r); p.setZ(i, Math.sin(a) * r); } g.computeVertexNormals(); return g; })();
+const CAPITAL = new THREE.LatheGeometry(V2([[0, 0], [0.2, 0], [0.22, 0.05], [0.18, 0.1], [0.26, 0.22], [0.32, 0.3], [0.32, 0.36], [0, 0.36]]), 32);
+const BASE = new THREE.LatheGeometry(V2([[0, 0], [0.3, 0], [0.3, 0.12], [0.24, 0.18], [0.26, 0.24], [0.19, 0.3], [0, 0.3]]), 32);
+function Column({ x, z, h }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh geometry={BASE} material={M.marble} />
+      <mesh geometry={FLUTE} position-y={0.3 + (h - 0.66) / 2} scale={[1, h - 0.66, 1]} material={M.marble} />
+      <mesh geometry={CAPITAL} position-y={h - 0.36} material={M.gold} />
+    </group>
+  );
 }
 const ARCH_GEO = (() => { const g = new THREE.ExtrudeGeometry(archShape(ARCH), { depth: 0.7, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2, curveSegments: 28 }); g.translate(0, 0, -0.35); return g; })();
 const TRIM_GEO = (() => {
   const p = new THREE.Path(); const { w, h, peak } = ARCH;
-  p.moveTo(-w / 2, 0.2); p.lineTo(-w / 2, h); p.quadraticCurveTo(-w / 2, peak - 0.55, 0, peak); p.quadraticCurveTo(w / 2, peak - 0.55, w / 2, h); p.lineTo(w / 2, 0.2);
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.getPoints(40).map((v) => new THREE.Vector3(v.x, v.y, 0))), 160, 0.06, 8, false);
+  const sp = archShape(ARCH).getPoints(24).filter((v) => Math.abs(v.x) <= w / 2 + 0.01 && v.y > 0.2 && v.y < peak + 0.01);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sp.map((v) => new THREE.Vector3(v.x, v.y, 0))), 220, 0.045, 8, false);
 })();
 
 /* ---------- small pieces ---------- */
 function Beads({ points, colors, r = 0.05 }) {
+  const isString = colors === STRING, isRose = colors === ROSE;
+  const kind = isString ? "jasmine" : isRose ? "rose" : Q === "sd" || r >= 0.06 ? "marigold_lo" : "marigold";
+  const gltf = useGLTF(`./models/${kind}.glb`);
+  const geo = useMemo(() => { let g; gltf.scene.traverse((o) => { if (o.isMesh && !g) g = o.geometry; }); return g; }, [gltf]);
+  const [main, roses] = useMemo(() => (isString ? [points.filter((_, i) => i % 6 !== 3), points.filter((_, i) => i % 6 === 3)] : [points, []]), [points, isString]);
   const ref = useRef();
   useLayoutEffect(() => {
-    const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
-    points.forEach((pt, i) => {
-      const k = 0.8 + Math.random() * 0.45; s.set(k, k * 0.85, k); p.set(...pt);
-      q.setFromEuler(e.set(Math.random() * 3, Math.random() * 3, 0));
-      ref.current.setMatrixAt(i, m.compose(p, q, s));
-      ref.current.setColorAt(i, c.set(colors[i % colors.length]));
+    const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
+    const tints = isRose ? ["#ffffff", "#ffd0dc", "#ff9fb8", "#ffe6ee"] : isString ? ["#ffffff", "#fffaf0"] : ["#ffffff", "#fff0c8", "#ffd9a0", "#ffb878"];
+    main.forEach((pt, i) => {
+      const k = (0.85 + Math.random() * 0.35) * r * 2.1;
+      if (isString) { sc.set(k * 0.75, k * 0.75, k * 1.25); q.setFromEuler(e.set(Math.PI / 2 + (Math.random() - 0.5) * 0.5, 0, Math.random() * 6)); }
+      else { sc.set(k, k, k); q.setFromEuler(e.set(Math.random() * 6, Math.random() * 6, Math.random() * 6)); }
+      p.set(...pt); ref.current.setMatrixAt(i, m.compose(p, q, sc));
+      ref.current.setColorAt(i, c.set(tints[i % tints.length]));
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
-  }, [points, colors]);
+  }, [main, isRose, isString, r]);
   return (
-    <instancedMesh ref={ref} args={[null, null, points.length]} frustumCulled={false}>
-      <dodecahedronGeometry args={[r, 1]} />
-      <meshStandardMaterial roughness={0.85} />
-    </instancedMesh>
+    <>
+      <instancedMesh ref={ref} args={[geo, M.flower, main.length]} frustumCulled={false} receiveShadow />
+      {roses.length > 0 && <Beads points={roses} colors={ROSE} r={r * 1.15} />}
+    </>
   );
 }
 const MARIGOLD = ["#ff8a00", "#ffb000", "#ff6a00", "#ff9d1c"];
@@ -103,7 +152,7 @@ function Diya({ position, scale = 1, light = false }) {
     <group position={position} scale={scale}>
       <mesh geometry={DIYA} material={M.clay} />
       <group ref={f} position-y={0.08}><mesh position-y={0.045} material={M.flame}><coneGeometry args={[0.022, 0.09, 10]} /></mesh></group>
-      <sprite position-y={0.13} scale={0.38} material={M.sprite} />
+      <sprite position-y={0.12} scale={0.2} material={M.sprite} />
       {light && <pointLight position-y={0.2} color="#ff9a3c" intensity={2.5} distance={3} decay={2} />}
     </group>
   );
@@ -115,7 +164,7 @@ function Garbo({ position, scale = 1 }) {
     <group position={position} scale={scale}>
       <mesh geometry={GARBO} material={M.garbo} />
       <mesh position-y={0.53} material={M.flame}><coneGeometry args={[0.025, 0.08, 8]} /></mesh>
-      <sprite position-y={0.56} scale={0.45} material={M.sprite} />
+      <sprite position-y={0.55} scale={0.26} material={M.sprite} />
     </group>
   );
 }
@@ -140,7 +189,7 @@ function Samai({ position, scale = 1 }) {
       {[0, 1, 2, 3, 4].map((k) => { const a = (k / 5) * Math.PI * 2; return (
         <group key={k} position={[Math.cos(a) * 0.19, 1.26, Math.sin(a) * 0.19]}>
           <mesh position-y={0.03} material={M.flame}><coneGeometry args={[0.016, 0.06, 6]} /></mesh>
-          <sprite position-y={0.05} scale={0.24} material={M.sprite} />
+          <sprite position-y={0.05} scale={0.13} material={M.sprite} />
         </group>); })}
     </group>
   );
@@ -157,7 +206,7 @@ function Lantern({ position, light }) {
         <mesh position-y={-0.28} material={M.lamp}><cylinderGeometry args={[0.2, 0.15, 0.42, 6]} /></mesh>
         <mesh position-y={-0.28}><cylinderGeometry args={[0.215, 0.165, 0.42, 6, 1, true]} /><meshStandardMaterial color="#a8742a" metalness={1} roughness={0.35} wireframe /></mesh>
         <mesh position-y={-0.55} rotation-x={Math.PI} material={M.gold}><coneGeometry args={[0.17, 0.14, 6]} /></mesh>
-        <sprite position-y={-0.28} scale={1.5} material={M.sprite} />
+        <sprite position-y={-0.28} scale={0.75} material={M.sprite} />
       </group>
       {light && <pointLight position-y={-0.3} color="#ffa040" intensity={14} distance={9} decay={2} />}
     </group>
@@ -193,6 +242,7 @@ function Arch({ z, lantern = true, light = false }) {
   return (
     <group position-z={z}>
       <mesh geometry={ARCH_GEO} material={M.stone} />
+      {[-1, 1].map((sx) => <Column key={sx} x={sx * (ARCH.w / 2 + 0.3)} z={0.5} h={ARCH.h} />)}
       <mesh geometry={TRIM_GEO} position-z={0.41} material={M.gold} />
       <mesh geometry={TRIM_GEO} position-z={-0.41} material={M.gold} />
       <mesh position={[0, ARCH.H + 0.08, 0]} material={M.gold}><boxGeometry args={[ARCH.W + 0.3, 0.16, 0.9]} /></mesh>
@@ -292,13 +342,14 @@ function Envelope({ lang, guest, fr }) {
 /* ---------- Act 3: palace gate with toran + corridor of ceremonies ---------- */
 function Gate({ fr }) {
   const L = useRef(), R = useRef();
-  const doors = useMemo(() => [TX.doorTexture("શુભ"), TX.doorTexture("લગ્ન")].map((m) => new THREE.MeshStandardMaterial({ map: m, roughness: 0.55, metalness: 0.25 })), [fr]);
+  const doors = useMemo(() => [M.door, M.door], []);
+  const words = useMemo(() => ["શુભ", "લગ્ન"].map((w) => { const c = document.createElement("canvas"); c.width = 512; c.height = 256; const x = c.getContext("2d"); x.font = '120px Shrikhand, "Hind Vadodara", serif'; x.textAlign = "center"; x.textBaseline = "middle"; x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 12; x.fillStyle = "#f2c862"; x.fillText(w, 256, 140); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, transparent: true, metalness: 0.9, roughness: 0.3, depthWrite: false }); }), [fr]);
   useFrame(() => { const s = seg(S.ts, 1.2, 1.75); L.current.rotation.y = s * 1.65; R.current.rotation.y = -s * 1.65; });
   return (
     <group position-z={-6}>
       <Arch z={0} lantern={false} />
-      <group ref={L} position={[-ARCH.w / 2, 0, 0.1]}><mesh position={[ARCH.w / 4, ARCH.h / 2, 0]} material={[M.goldDark, M.goldDark, M.goldDark, M.goldDark, doors[0], doors[0]]}><boxGeometry args={[ARCH.w / 2, ARCH.h, 0.12]} /></mesh></group>
-      <group ref={R} position={[ARCH.w / 2, 0, 0.1]}><mesh position={[-ARCH.w / 4, ARCH.h / 2, 0]} material={[M.goldDark, M.goldDark, M.goldDark, M.goldDark, doors[1], doors[1]]}><boxGeometry args={[ARCH.w / 2, ARCH.h, 0.12]} /></mesh></group>
+      <group ref={L} position={[-ARCH.w / 2, 0, 0.1]}><mesh position={[ARCH.w / 4, ARCH.h / 2, 0]} material={[M.goldDark, M.goldDark, M.goldDark, M.goldDark, doors[0], doors[0]]}><boxGeometry args={[ARCH.w / 2, ARCH.h, 0.12]} /></mesh><mesh position={[ARCH.w / 4, ARCH.h / 2, 0.065]} material={words[0]}><planeGeometry args={[1.4, 0.7]} /></mesh></group>
+      <group ref={R} position={[ARCH.w / 2, 0, 0.1]}><mesh position={[-ARCH.w / 4, ARCH.h / 2, 0]} material={[M.goldDark, M.goldDark, M.goldDark, M.goldDark, doors[1], doors[1]]}><boxGeometry args={[ARCH.w / 2, ARCH.h, 0.12]} /></mesh><mesh position={[-ARCH.w / 4, ARCH.h / 2, 0.065]} material={words[1]}><planeGeometry args={[1.4, 0.7]} /></mesh></group>
       <Toran />
       <Lantern position={[-2.9, 3.4, 0.8]} light />
       <Lantern position={[2.9, 3.4, 0.8]} light />
@@ -312,7 +363,8 @@ function Gate({ fr }) {
 const ARCH_Z = [-10, -15.5, -21, -26.5, -32, -37.5];
 function Corridor({ low, lang, fr }) {
   const jali = useMemo(() => TX.jaliTexture(), []);
-  const marble = useMemo(() => TX.marbleTexture(), []);
+  const wallTex = useMemo(() => pbr("marble", [5, 1]), []);
+  const floor = useMemo(() => pbr("floor", [8, 36], { mtl: true }), []);
   const rang = useMemo(() => [TX.rangoliTexture(0), TX.rangoliTexture(1)], []);
   const garlands = useMemo(() => {
     const k = low ? 1.6 : 1, mg = [], jas = [], rose = [];
@@ -328,13 +380,13 @@ function Corridor({ low, lang, fr }) {
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, -26]}>
         <planeGeometry args={[16, 72]} />
-        {low ? <meshStandardMaterial map={marble} roughness={0.3} metalness={0.35} />
-          : <MeshReflectorMaterial map={marble} resolution={512} blur={[300, 90]} mixBlur={0.9} mixStrength={1.8} mirror={0.5} roughness={0.55} metalness={0.4} depthScale={0.8} minDepthThreshold={0.4} maxDepthThreshold={1.4} />}
+        {low ? <meshStandardMaterial {...floor} roughness={1} metalness={1} envMapIntensity={1.2} />
+          : <MeshReflectorMaterial {...floor} resolution={1024} blur={[200, 60]} mixBlur={0.6} mixStrength={1.1} mirror={0.35} roughness={1} metalness={1} depthScale={0.6} minDepthThreshold={0.5} maxDepthThreshold={1.3} />}
       </mesh>
       {ARCH_Z.map((z, i) => <Arch key={z} z={z} light={low ? i === 0 || i === 4 : i % 2 === 0} />)}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <mesh position={[s * 3.5, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshStandardMaterial color="#e9dcc4" roughness={0.6} alphaMap={jali} alphaTest={0.5} side={THREE.DoubleSide} /></mesh>
+          <mesh position={[s * 3.5, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshStandardMaterial {...wallTex} roughness={1} alphaMap={jali} alphaTest={0.5} side={THREE.DoubleSide} /></mesh>
           <mesh position={[s * 4.0, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshBasicMaterial color={new THREE.Color(1.25, 0.8, 0.45)} toneMapped={false} /></mesh>
           <mesh position={[s * 3.5, 5.7, -24]} material={M.gold}><boxGeometry args={[0.3, 0.18, 28]} /></mesh>
           <mesh position={[s * 3.5, 0.15, -24]} material={M.stone}><boxGeometry args={[0.35, 0.3, 28]} /></mesh>
@@ -496,7 +548,7 @@ function gradTex(stops) {
 }
 function Sky({ bloom }) {
   const { scene } = useThree();
-  const day = useMemo(() => gradTex([[0, "#f3c98e"], [0.45, "#fbe3bd"], [0.8, "#fff1d9"], [1, "#fff6e6"]]), []);
+  const day = useMemo(() => gradTex([[0, "#d98a4e"], [0.35, "#efb276"], [0.7, "#f8d6a6"], [1, "#fbe6c6"]]), []);
   const night = useMemo(() => new THREE.MeshBasicMaterial({ map: gradTex([[0, "#07051a"], [0.55, "#2a0a2e"], [0.85, "#5a1426"], [1, "#8a2a1a"]]), fog: false, transparent: true, opacity: 0 }), []);
   const towers = useMemo(() => [...Array(9)].map((_, i) => ({ x: -26 + i * 6.5 + Math.random() * 2, h: 6 + Math.random() * 9, r: 1.2 + Math.random() * 1.4 })), []);
   const dark = useMemo(() => new THREE.MeshStandardMaterial({ color: "#eadcc6", roughness: 1, transparent: true, opacity: 0 }), []);
@@ -504,24 +556,29 @@ function Sky({ bloom }) {
   const moon = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.5, 1.25), toneMapped: false, fog: false, transparent: true, opacity: 0 }), []);
   const sun = useMemo(() => new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 1.25, 0.8), transparent: true, depthWrite: false, fog: false, toneMapped: false }), []);
   const hemi = useRef(), amb = useRef(), dir = useRef(), stars = useRef();
-  const C = useMemo(() => ({ bgD: new THREE.Color("#f6e2c4"), bgN: new THREE.Color("#12020a"), fgD: new THREE.Color("#f0d6b2"), fgN: new THREE.Color("#1a030b"), hD: new THREE.Color("#fff1d8"), hN: new THREE.Color("#3a4a8a"), dD: new THREE.Color("#fff0d0"), dN: new THREE.Color("#9fb3ff"), tD: new THREE.Color("#eadcc6"), tN: new THREE.Color("#1b0812") }), []);
+  const C = useMemo(() => ({ bgD: new THREE.Color("#f0c995"), bgN: new THREE.Color("#12020a"), fgD: new THREE.Color("#eec597"), fgN: new THREE.Color("#1a030b"), hD: new THREE.Color("#fff1d8"), hN: new THREE.Color("#3a4a8a"), dD: new THREE.Color("#ffd9a6"), dN: new THREE.Color("#9fb3ff"), tD: new THREE.Color("#eadcc6"), tN: new THREE.Color("#1b0812") }), []);
+  const { camera } = useThree();
+  useEffect(() => { scene.add(dir.current.target); return () => scene.remove(dir.current.target); }, [scene]);
   useFrame(() => {
     const n = seg(S.ts, 3.0, 5.4);
+    const fwd = camera.position.z - 6; // keep the shadow frustum around what the camera sees
+    dir.current.position.set(camera.position.x - 9, 18, fwd + 14); dir.current.target.position.set(camera.position.x, 0, fwd);
+    scene.environmentIntensity = lerp(0.85, 0.28, n);
     if (scene.background?.isColor) scene.background.lerpColors(C.bgD, C.bgN, n);
-    if (scene.fog) { scene.fog.color.lerpColors(C.fgD, C.fgN, n); scene.fog.far = lerp(62, 55, n); }
-    hemi.current.intensity = lerp(0.45, 0.5, n); hemi.current.color.lerpColors(C.hD, C.hN, n);
-    amb.current.intensity = lerp(0.12, 0.22, n);
-    dir.current.intensity = lerp(0.75, 0.6, n); dir.current.color.lerpColors(C.dD, C.dN, n);
+    if (scene.fog) { scene.fog.color.lerpColors(C.fgD, C.fgN, n); scene.fog.near = lerp(16, 12, n); scene.fog.far = lerp(80, 58, n); }
+    hemi.current.intensity = lerp(0.18, 0.3, n); hemi.current.color.lerpColors(C.hD, C.hN, n);
+    amb.current.intensity = lerp(0.04, 0.12, n);
+    dir.current.intensity = lerp(2.0, 0.45, n); dir.current.color.lerpColors(C.dD, C.dN, n);
     night.opacity = n; win.opacity = n; moon.opacity = n; sun.opacity = 1 - n;
     dark.color.lerpColors(C.tD, C.tN, n); dark.opacity = seg(n, 0.1, 0.6);
     if (stars.current) stars.current.visible = n > 0.2;
-    if (bloom.current?.luminanceMaterial) bloom.current.luminanceMaterial.threshold = lerp(1.7, 1, n);
+    if (bloom.current?.luminanceMaterial) bloom.current.luminanceMaterial.threshold = lerp(1.9, 1.05, n);
   });
   return (
     <group>
       <ambientLight ref={amb} intensity={0.3} color="#ffd2b0" />
       <hemisphereLight ref={hemi} args={["#fff1d8", "#c9a27a", 0.75]} />
-      <directionalLight ref={dir} position={[-10, 20, 10]} intensity={1.1} color="#fff0d0" />
+      <directionalLight ref={dir} position={[-10, 20, 10]} intensity={1.1} color="#fff0d0" castShadow shadow-mapSize={Q === "hd" ? [2048, 2048] : [1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-camera-left={-11} shadow-camera-right={11} shadow-camera-top={11} shadow-camera-bottom={-11} shadow-camera-near={1} shadow-camera-far={60} />
       <mesh position={[0, 20, -100]}><planeGeometry args={[260, 70]} /><meshBasicMaterial map={day} fog={false} /></mesh>
       <mesh position={[0, 20, -99.5]} material={night}><planeGeometry args={[260, 70]} /></mesh>
       <sprite position={[14, 16, -96]} scale={22} material={sun} />
@@ -598,6 +655,21 @@ function Petals({ count = 260 }) {
   return <instancedMesh ref={ref} args={[geo, null, count]} frustumCulled={false}><meshStandardMaterial side={THREE.DoubleSide} roughness={0.7} /></instancedMesh>;
 }
 
+/* ---------- every solid object casts and receives soft shadows ---------- */
+function ShadowSetup() {
+  const { scene } = useThree(); const n = useRef(0);
+  useFrame(() => {
+    if (n.current++ % 30 !== 0 || n.current > 600) return;
+    scene.traverse((o) => {
+      if (!o.isMesh || o.userData.shadowSet) return; o.userData.shadowSet = true;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      const solid = m && !m.transparent && !m.isMeshBasicMaterial && !o.isInstancedMesh;
+      o.castShadow = !!solid && o.geometry?.type !== "PlaneGeometry"; o.receiveShadow = true;
+    });
+  });
+  return null;
+}
+
 /* ---------- the whole world ---------- */
 export default function World({ guest, low, lang, fr }) {
   const bloom = useRef();
@@ -605,12 +677,8 @@ export default function World({ guest, low, lang, fr }) {
     <>
       <color attach="background" args={["#f6e2c4"]} />
       <fog attach="fog" args={["#f0d6b2", 12, 62]} />
-      <Environment resolution={low ? 128 : 256} frames={1}>
-        <Lightformer form="rect" intensity={1.1} color="#ffd8a0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#ff8040" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[20, 4, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#ffb070" position={[8, 2, 0]} rotation-y={-Math.PI / 2} scale={[20, 4, 1]} />
-        <Lightformer form="ring" intensity={2.5} color="#fff0d0" position={[0, 3, 6]} scale={3} />
-      </Environment>
+      <Environment files="./hdri/venice_sunset_1k.hdr" />
+      <ShadowSetup />
       <Rig />
       <Envelope lang={lang} guest={guest} fr={fr} />
       <Gate fr={fr} />
@@ -619,9 +687,14 @@ export default function World({ guest, low, lang, fr }) {
       <Sky bloom={bloom} />
       <Fireworks low={low} />
       <Petals count={low ? 130 : 260} />
-      <EffectComposer multisampling={low ? 0 : 4}>
-        <Bloom ref={bloom} mipmapBlur intensity={1.15} luminanceThreshold={1} luminanceSmoothing={0.3} />
-        <Vignette offset={0.22} darkness={0.78} />
+      <EffectComposer multisampling={0} enableNormalPass={false}>
+        {Q === "hd" ? <N8AO aoRadius={0.9} distanceFalloff={0.8} intensity={2.2} quality="medium" halfRes /> : <></>}
+        <Bloom ref={bloom} mipmapBlur intensity={0.75} luminanceThreshold={1.05} luminanceSmoothing={0.25} radius={0.7} />
+        <HueSaturation saturation={0.04} />
+        <BrightnessContrast contrast={0.06} />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <Vignette offset={0.25} darkness={0.55} />
+        {Q === "hd" ? <SMAA /> : <></>}
       </EffectComposer>
     </>
   );
