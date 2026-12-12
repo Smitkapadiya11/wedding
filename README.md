@@ -1,4 +1,6 @@
-# શુભ લગ્ન — 3D Gujarati wedding kankotri
+# પવિત્ર બંધન — 3D Gujarati wedding kankotri
+
+Live edition: **ચિ. દક્ષ સંગ ચિ. ઝલક** · રફાળીયા પરિવાર, વિસાવદર (built from the family's printed kankotri).
 
 A cinematic, scroll-driven 3D **Gujarati wedding kankotri** in ગુજરાતી and English, built with React Three Fiber.
 
@@ -7,7 +9,7 @@ Guests break a kumkum seal on a bandhani envelope, read the kankotri (kalash, sa
 Also: Gujarati numerals & dates, દર્શનાભિલાષી / સ્વાગતોત્સુક / ટહુકો family sections, faith presets (Hindu, Jain, Swaminarayan), live countdown, Google Calendar & Maps, RSVP and personal guest links on WhatsApp, tanpura + sitar + dhol music generated in code, gyro parallax and haptics on phones, and a lighter 3D mode for mobiles.
 
 ## Customise for a couple
-Edit `src/config.js` — names, parents, date, events, venue, family lists, faith, default language, WhatsApp number and `shareURL`. Interface text lives in `src/i18n.js`.
+Edit `src/config.js` — title, invocations, names, parents, nimantrak, home address, events (tithi, venue, map, dress code), family sections, farmaish, closing lines, faith, default language, WhatsApp number and `shareURL`. Interface text lives in `src/i18n.js`.
 
 ## Run
 ```bash

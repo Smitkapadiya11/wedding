@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { W, faith, tr, fmtDate, fmtDay, fmtTime } from "./config";
+import { W, faith, tr, fmtDate, fmtEvDate, fmtTime } from "./config";
 import { STR } from "./i18n";
 
 const cv = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
@@ -93,56 +93,67 @@ function bandhani(k, Wd, H, step, cols) {
   }
 }
 
-/* ---------- the kankotri card ---------- */
+/* ---------- the kankotri card (after the family's printed cover) ---------- */
+function flowerBorder(k, Wd, H) {
+  const pal = ["#f48fb1", "#ffffff", "#f06292", "#ffd54f", "#ffffff"];
+  const dot = (x, y, i) => { k.fillStyle = pal[i % pal.length]; k.beginPath(); k.arc(x, y, 9, 0, 7); k.fill(); k.fillStyle = "#e0a400"; k.beginPath(); k.arc(x, y, 3, 0, 7); k.fill(); };
+  let i = 0;
+  for (let x = 60; x < Wd - 50; x += 26) { dot(x, 44, i++); dot(x, H - 44, i++); }
+  for (let y = 70; y < H - 60; y += 26) { dot(44, y, i++); dot(Wd - 44, y, i++); }
+  k.fillStyle = "#3d8b2f";
+  for (let x = 73; x < Wd - 50; x += 52) [[x, 62], [x, H - 62]].forEach(([a, b]) => { k.beginPath(); k.ellipse(a, b, 9, 4, 0.5, 0, 7); k.fill(); });
+}
 export function cardTextures(lang, guest) {
   const Wd = 1400, H = 1000, s = STR[lang];
   const [c, x] = cv(Wd, H), [m, mx] = cv(Wd, H), [r, rx] = cv(Wd, H);
   const g = x.createRadialGradient(Wd / 2, H / 2, 80, Wd / 2, H / 2, 950);
-  g.addColorStop(0, "#fff8e2"); g.addColorStop(1, "#f6d68e"); x.fillStyle = g; x.fillRect(0, 0, Wd, H);
-  for (let i = 0; i < 16000; i++) { x.fillStyle = `rgba(120,70,10,${Math.random() * 0.05})`; x.fillRect(Math.random() * Wd, Math.random() * H, 1.6, 1.6); }
+  g.addColorStop(0, "#fffbf0"); g.addColorStop(1, "#f5e3bf"); x.fillStyle = g; x.fillRect(0, 0, Wd, H);
+  for (let i = 0; i < 14000; i++) { x.fillStyle = `rgba(120,80,20,${Math.random() * 0.04})`; x.fillRect(Math.random() * Wd, Math.random() * H, 1.6, 1.6); }
   mx.fillStyle = "#000"; mx.fillRect(0, 0, Wd, H); rx.fillStyle = "#d4d4d4"; rx.fillRect(0, 0, Wd, H);
-  // kumkum border with bandhani dots
-  x.strokeStyle = "#b3001b"; x.lineWidth = 34; x.strokeRect(42, 42, Wd - 84, H - 84);
-  x.fillStyle = "#ffe9a8";
-  for (let i = 62; i < Wd - 50; i += 22) [42, H - 42].forEach((yy) => { x.beginPath(); x.arc(i, yy, 3, 0, 7); x.fill(); });
-  for (let j = 62; j < H - 50; j += 22) [42, Wd - 42].forEach((xx) => { x.beginPath(); x.arc(xx, j, 3, 0, 7); x.fill(); });
-  const gold = (fn) => [[x, "#c08a26"], [mx, "#fff"], [rx, "#383838"]].forEach(([k, col]) => { k.save(); k.strokeStyle = k.fillStyle = col; fn(k); k.restore(); });
+  const gold = (fn) => [[x, "#bf8a2a"], [mx, "#fff"], [rx, "#383838"]].forEach(([k, col]) => { k.save(); k.strokeStyle = k.fillStyle = col; fn(k); k.restore(); });
   gold((k) => {
-    k.lineWidth = 4; k.strokeRect(74, 74, Wd - 148, H - 148); k.lineWidth = 2; k.strokeRect(86, 86, Wd - 172, H - 172);
-    [[132, 132, 0.8], [Wd - 132, 132, 2.4], [132, H - 132, -0.8], [Wd - 132, H - 132, 3.9]].forEach(([a, b, ro]) => { k.lineWidth = 3; keri(k, a, b, 34, ro); });
-    k.globalAlpha = 0.16; mandala(k, Wd / 2, H * 0.56, 410, 2); k.globalAlpha = 1;
-    k.lineWidth = 2; [[Wd / 2 - 330, Wd / 2 - 40], [Wd / 2 + 40, Wd / 2 + 330]].forEach(([a, b]) => { k.beginPath(); k.moveTo(a, 712); k.lineTo(b, 712); k.stroke(); });
-    k.beginPath(); k.arc(Wd / 2, 712, 7, 0, 7); k.fill();
+    k.lineWidth = 6; k.strokeRect(78, 78, Wd - 156, H - 156); k.lineWidth = 2; k.strokeRect(92, 92, Wd - 184, H - 184);
+    [[140, 140, 0.8], [Wd - 140, 140, 2.4], [140, H - 140, -0.8], [Wd - 140, H - 140, 3.9]].forEach(([a, b, ro]) => { k.lineWidth = 3; keri(k, a, b, 32, ro); });
+    k.globalAlpha = 0.12; mandala(k, Wd / 2, H * 0.6, 420, 2); k.globalAlpha = 1;
+    k.lineWidth = 3; [[Wd / 2 - 300, Wd / 2 - 110], [Wd / 2 + 110, Wd / 2 + 300]].forEach(([a, b]) => { k.beginPath(); k.moveTo(a, 622); k.lineTo(b, 622); k.stroke(); });
   });
-  kalash(x, Wd / 2, 162, 66);
-  if (faith().sathiya) { sathiya(x, Wd / 2 - 175, 160, 28, "#b3001b"); sathiya(x, Wd / 2 + 175, 160, 28, "#b3001b"); }
-  const nf = lang === "gu" ? FG.disp : FG.script, ns = lang === "gu" ? 90 : 122;
-  txt(x, tr(faith().invocation, lang), Wd / 2, 238, FG.bodyB, 34, 900, "#9a0016");
-  txt(x, s.invite_p, Wd / 2, 284, FG.body, 27, 1080, "#5a2a12");
-  if (s.chiBride) txt(x, s.chiBride, Wd / 2, 336, FG.bodyB, 26, 600, "#9a6b1c");
-  txt(x, tr(W.bride, lang), Wd / 2, 400, nf, ns, 1000, "#b3001b");
-  txt(x, s.daughter(tr(W.brideParents, lang)), Wd / 2, 458, FG.body, 24, 1100, "#5a2a12");
-  txt(x, s.sang, Wd / 2, 505, FG.serif, 36, 300, "#b8861f");
-  if (s.chiGroom) txt(x, s.chiGroom, Wd / 2, 552, FG.bodyB, 26, 600, "#9a6b1c");
-  txt(x, tr(W.groom, lang), Wd / 2, 612, nf, ns, 1000, "#b3001b");
-  txt(x, s.son(tr(W.groomParents, lang)), Wd / 2, 668, FG.body, 24, 1100, "#5a2a12");
-  txt(x, fmtDate(W.weddingDate, lang), Wd / 2, 754, FG.bodyB, 32, 1100, "#6b1a10");
-  const tithi = tr(W.tithi, lang);
-  txt(x, `${tr(W.venue, lang)}, ${tr(W.city, lang)}${tithi ? " · " + tithi : ""}`, Wd / 2, 800, FG.body, 26, 1100, "#5a2a12");
-  if (guest) txt(x, lang === "gu" ? `શ્રી ${guest} સહકુટુંબ` : `For ${guest} & family`, Wd / 2, 860, FG.bodyB, 28, 1000, "#b3001b");
+  flowerBorder(x, Wd, H);
+  const inv = tr(W.invocations, lang);
+  txt(x, inv[0], Wd / 2, 128, FG.bodyB, 26, 700, "#8a1020");
+  txt(x, tr(W.title, lang), Wd / 2, 205, lang === "gu" ? FG.disp : FG.script, lang === "gu" ? 84 : 104, 900, "#7a1022");
+  if (guest) txt(x, lang === "gu" ? `શ્રી ${guest} સહકુટુંબ` : `For ${guest} & family`, Wd / 2, 272, FG.bodyB, 28, 900, "#1f5a2a");
+  const nf = lang === "gu" ? FG.disp : FG.script, ns = lang === "gu" ? 82 : 100;
+  txt(x, `${tr(W.prefix.groom, lang)} ${tr(W.groom, lang)}`, Wd / 2 - 330, 380, nf, ns, 460, "#7a1022");
+  txt(x, `${tr(W.prefix.bride, lang)} ${tr(W.bride, lang)}`, Wd / 2 + 330, 380, nf, ns, 460, "#7a1022");
+  kalash(x, Wd / 2, 392, 70);
+  x.fillStyle = "#b3001b"; x.beginPath(); x.arc(Wd / 2, 420, 24, 0, 7); x.fill();
+  txt(x, s.sang, Wd / 2, 421, FG.bodyB, 20, 44, "#ffe9a8");
+  txt(x, fmtDate(W.weddingDate, lang), Wd / 2, 505, FG.bodyB, 40, 1000, "#1d4f8a");
+  txt(x, tr(W.tithi, lang), Wd / 2, 552, FG.body, 28, 1000, "#6b3a12");
+  txt(x, s.nimantrak, Wd / 2, 622, FG.bodyB, 34, 220, "#7a1022");
+  tr(W.nimantrak, lang).forEach((n, i) => txt(x, n, Wd / 2, 672 + i * 42, FG.bodyB, 29, 900, "#1f5a2a"));
+  const hy = 672 + tr(W.nimantrak, lang).length * 42 + 14;
+  x.fillStyle = "#6b0f1a"; const hn = tr(W.home.name, lang); x.font = FG.bodyB(26); const hw = x.measureText(hn).width + 40;
+  x.beginPath(); x.roundRect(Wd / 2 - hw / 2, hy - 20, hw, 40, 8); x.fill();
+  txt(x, hn, Wd / 2, hy + 1, FG.bodyB, 26, 400, "#ffffff");
+  txt(x, tr(W.home.addr, lang), Wd / 2, hy + 44, FG.body, 24, 1000, "#3a2a10");
+  txt(x, `Mo. ${W.home.phones.join(", ")}`, Wd / 2, hy + 78, FG.bodyB, 22, 1000, "#3a2a10");
   return { map: tex(c), metal: tex(m, false), rough: tex(r, false) };
 }
 
-/* ---------- event plaque ---------- */
+/* ---------- event plaque: cream card, maroon heading, green text — like the printed pages ---------- */
 export function plaqueTexture(e, lang) {
-  const [c, x] = cv(1024, 700);
-  const g = x.createRadialGradient(512, 350, 40, 512, 350, 620); g.addColorStop(0, "#b00020"); g.addColorStop(1, "#4e000c");
-  x.fillStyle = g; x.fillRect(0, 0, 1024, 700);
-  bandhani(x, 1024, 700, 26, ["rgba(255,236,200,.22)", "rgba(255,210,80,.45)"]);
-  x.strokeStyle = x.fillStyle = "#e9b955"; scallopBorder(x, 1024, 700, 22);
-  txt(x, tr(e.n, lang), 512, 255, lang === "gu" ? FG.disp : FG.serif, lang === "gu" ? 96 : 92, 840, "#ffd77a", { shadow: "rgba(255,170,60,.9)", blur: 22 });
-  txt(x, `${fmtDay(e.date, lang)} · ${fmtTime(e.from, lang)}`, 512, 395, FG.bodyB, 46, 840, "#fff3dc");
-  txt(x, `${STR[lang].dress}: ${tr(e.dress, lang)}`, 512, 482, FG.body, 38, 840, "#ffcf5a");
+  const [c, x] = cv(1024, 720);
+  const g = x.createRadialGradient(512, 360, 40, 512, 360, 620); g.addColorStop(0, "#fffaf0"); g.addColorStop(1, "#f2dfb6");
+  x.fillStyle = g; x.fillRect(0, 0, 1024, 720);
+  flowerBorder(x, 1024, 720);
+  x.strokeStyle = x.fillStyle = "#c08a26"; x.lineWidth = 4; x.strokeRect(78, 78, 868, 564); x.lineWidth = 1.5; x.strokeRect(90, 90, 844, 540);
+  txt(x, `॥ ${tr(e.n, lang)} ॥`, 512, 200, lang === "gu" ? FG.disp : FG.serif, lang === "gu" ? 76 : 70, 820, "#7a1022");
+  x.strokeStyle = "#c08a26"; x.lineWidth = 2; x.beginPath(); x.moveTo(330, 262); x.lineTo(694, 262); x.stroke();
+  txt(x, fmtEvDate(e, lang), 512, 322, FG.bodyB, 38, 820, "#1f5a2a");
+  txt(x, fmtTime(e.from, lang), 512, 380, FG.bodyB, 40, 820, "#1f5a2a");
+  txt(x, `(${tr(e.venue, lang)})`, 512, 448, FG.body, 32, 840, "#3a2a10");
+  if (e.dress) txt(x, `${STR[lang].dress}: ${tr(e.dress, lang)}`, 512, 520, FG.bodyB, 32, 840, "#a3122a");
   return tex(c);
 }
 
@@ -150,11 +161,11 @@ export function plaqueTexture(e, lang) {
 export function nameTexture(lang) {
   const [c, x] = cv(2048, 520);
   const g = x.createLinearGradient(0, 80, 0, 360); g.addColorStop(0, "#fff4c8"); g.addColorStop(0.5, "#ffcb4e"); g.addColorStop(1, "#e5891c");
-  const t = `${tr(W.bride, lang)} ${lang === "gu" ? "સંગ" : "&"} ${tr(W.groom, lang)}`;
+  const t = `${tr(W.groom, lang)} ${lang === "gu" ? "સંગ" : "&"} ${tr(W.bride, lang)}`;
   let s = lang === "gu" ? 210 : 250; const f = lang === "gu" ? FG.disp : FG.script;
   x.font = f(s); while (x.measureText(t).width > 1900) { s -= 6; x.font = f(s); }
-  x.textAlign = "center"; x.textBaseline = "middle"; x.shadowColor = "rgba(255,150,40,.9)"; x.shadowBlur = 40; x.fillStyle = g; x.fillText(t, 1024, 230);
-  x.shadowBlur = 0; txt(x, fmtDate(W.weddingDate, lang), 1024, 450, FG.bodyB, 66, 1800, "#ffe6a8");
+  x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineWidth = 16; x.strokeStyle = "#5a0a18"; x.strokeText(t, 1024, 230); x.shadowColor = "rgba(255,150,40,.9)"; x.shadowBlur = 40; x.fillStyle = g; x.fillText(t, 1024, 230);
+  x.shadowBlur = 0; x.lineWidth = 10; x.font = FG.bodyB(66); x.strokeText(fmtDate(W.weddingDate, lang), 1024, 450); txt(x, fmtDate(W.weddingDate, lang), 1024, 450, FG.bodyB, 66, 1800, "#ffe6a8");
   return tex(c);
 }
 
@@ -253,15 +264,15 @@ export function glowTexture() {
 
 export function marbleTexture() {
   const [c, x] = cv(1024, 1024);
-  x.fillStyle = "#2a0d12"; x.fillRect(0, 0, 1024, 1024);
-  x.strokeStyle = "rgba(214,166,74,.55)"; x.lineWidth = 3;
-  for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * 256, 0); x.lineTo(i * 256, 1024); x.stroke(); x.beginPath(); x.moveTo(0, i * 256); x.lineTo(1024, i * 256); x.stroke(); }
-  for (let i = 0; i < 40; i++) {
-    x.strokeStyle = `rgba(255,220,200,${0.03 + Math.random() * 0.05})`; x.lineWidth = 1 + Math.random() * 2;
+  x.fillStyle = "#efe6d6"; x.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 46; i++) {
+    x.strokeStyle = `rgba(150,130,110,${0.05 + Math.random() * 0.08})`; x.lineWidth = 1 + Math.random() * 2;
     x.beginPath(); let px = Math.random() * 1024, py = 0; x.moveTo(px, py);
     while (py < 1024) { px += (Math.random() - 0.5) * 60; py += 30 + Math.random() * 40; x.lineTo(px, py); }
     x.stroke();
   }
-  for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) { x.save(); x.translate(gx * 256 + 128, gy * 256 + 128); x.rotate(Math.PI / 4); x.strokeStyle = "rgba(214,166,74,.35)"; x.lineWidth = 2; x.strokeRect(-40, -40, 80, 80); x.restore(); }
+  x.strokeStyle = "rgba(190,140,50,.8)"; x.lineWidth = 4;
+  for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * 256, 0); x.lineTo(i * 256, 1024); x.stroke(); x.beginPath(); x.moveTo(0, i * 256); x.lineTo(1024, i * 256); x.stroke(); }
+  for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 4; gy++) { x.save(); x.translate(gx * 256 + 128, gy * 256 + 128); x.rotate(Math.PI / 4); x.strokeStyle = "rgba(190,140,50,.6)"; x.lineWidth = 3; x.strokeRect(-46, -46, 92, 92); x.fillStyle = "rgba(160,40,50,.25)"; x.fillRect(-14, -14, 28, 28); x.restore(); }
   return tex(c, true, [4, 18]);
 }

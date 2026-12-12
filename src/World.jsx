@@ -29,8 +29,9 @@ const glow = TX.glowTexture();
 const M = {
   gold: new THREE.MeshStandardMaterial({ color: "#e0ab4c", metalness: 1, roughness: 0.2 }),
   goldDark: new THREE.MeshStandardMaterial({ color: "#a8742a", metalness: 1, roughness: 0.35 }),
-  stone: new THREE.MeshStandardMaterial({ color: "#c9a77e", roughness: 0.7 }),
-  plinth: new THREE.MeshStandardMaterial({ color: "#7a0f1e", roughness: 0.45, metalness: 0.2 }),
+  stone: new THREE.MeshStandardMaterial({ color: "#e2d3ba", roughness: 0.5 }),
+  brass: new THREE.MeshStandardMaterial({ color: "#d9a441", metalness: 1, roughness: 0.25, side: THREE.DoubleSide }),
+  plinth: new THREE.MeshStandardMaterial({ color: "#efe3cf", roughness: 0.35, metalness: 0.05 }),
   velvet: new THREE.MeshPhysicalMaterial({ color: "#7a0c1e", roughness: 0.9, sheen: 1, sheenColor: new THREE.Color("#ff8fa8"), sheenRoughness: 0.35 }),
   velvetRed: new THREE.MeshPhysicalMaterial({ color: "#a3001b", roughness: 0.85, sheen: 1, sheenColor: new THREE.Color("#ffb0c0"), sheenRoughness: 0.4 }),
   clay: new THREE.MeshStandardMaterial({ color: "#a4502a", roughness: 0.8 }),
@@ -50,6 +51,8 @@ const KALASH = new THREE.LatheGeometry(V2([[0, 0], [0.18, 0.02], [0.24, 0.16], [
 const POT = new THREE.LatheGeometry(V2([[0, 0], [0.1, 0], [0.2, 0.05], [0.25, 0.15], [0.22, 0.27], [0.12, 0.34], [0.1, 0.36], [0.12, 0.4], [0, 0.4]]), 28);
 const GARBO = new THREE.LatheGeometry(V2([[0, 0], [0.11, 0], [0.2, 0.06], [0.25, 0.18], [0.23, 0.31], [0.14, 0.41], [0.09, 0.45], [0.105, 0.5], [0.08, 0.5]]), 32);
 const MKALASH = new THREE.LatheGeometry(V2([[0, 0], [0.12, 0], [0.2, 0.06], [0.24, 0.17], [0.2, 0.28], [0.11, 0.33], [0.1, 0.36], [0.14, 0.39], [0.13, 0.4]]), 32);
+const BELL = new THREE.LatheGeometry(V2([[0.13, 0], [0.125, 0.02], [0.1, 0.06], [0.085, 0.14], [0.075, 0.2], [0.05, 0.24], [0.0, 0.25]]), 24);
+const SAMAI = new THREE.LatheGeometry(V2([[0, 0], [0.26, 0], [0.27, 0.03], [0.2, 0.06], [0.07, 0.1], [0.05, 0.25], [0.09, 0.3], [0.05, 0.35], [0.04, 1.0], [0.08, 1.04], [0.04, 1.08], [0.04, 1.15], [0.2, 1.2], [0.22, 1.24], [0.05, 1.22], [0, 1.22]]), 28);
 const LEAF = (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(0.07, -0.15, 0, -0.34); s.quadraticCurveTo(-0.07, -0.15, 0, 0); return new THREE.ShapeGeometry(s, 8); })();
 const PENNANT = (() => { const s = new THREE.Shape(); s.moveTo(-0.15, 0); s.lineTo(0.15, 0); s.lineTo(0, -0.3); s.closePath(); return new THREE.ShapeGeometry(s); })();
 const ARCH = { W: 7, H: 7.2, w: 4.4, h: 3.6, peak: 5.7 };
@@ -90,7 +93,8 @@ function Beads({ points, colors, r = 0.05 }) {
 }
 const MARIGOLD = ["#ff8a00", "#ffb000", "#ff6a00", "#ff9d1c"];
 const JASMINE = ["#fff8ec", "#fff1d6"];
-const ROSE = ["#c4102e", "#e0244a"];
+const ROSE = ["#f06292", "#f8bbd0", "#ffffff"];
+const STRING = ["#ffffff", "#ffffff", "#f06292", "#ffffff", "#ffd54f", "#ffffff", "#e91e63"];
 
 function Diya({ position, scale = 1, light = false }) {
   const f = useRef(), seed = position[0] * 7 + position[2];
@@ -112,6 +116,32 @@ function Garbo({ position, scale = 1 }) {
       <mesh geometry={GARBO} material={M.garbo} />
       <mesh position-y={0.53} material={M.flame}><coneGeometry args={[0.025, 0.08, 8]} /></mesh>
       <sprite position-y={0.56} scale={0.45} material={M.sprite} />
+    </group>
+  );
+}
+
+// Brass ghanta (temple bell) on a chain, gently swinging — as on the printed card.
+function Bell({ position, len = 0.55 }) {
+  const g = useRef();
+  useFrame((st) => { if (g.current) g.current.rotation.z = Math.sin(st.clock.elapsedTime * 1.7 + position[0] * 3 + position[2]) * 0.12; });
+  return (
+    <group position={position}><group ref={g}>
+      <mesh position-y={-len / 2} material={M.goldDark}><cylinderGeometry args={[0.006, 0.006, len, 4]} /></mesh>
+      <mesh position-y={-len - 0.25} geometry={BELL} material={M.brass} />
+      <mesh position-y={-len - 0.26} material={M.brass}><sphereGeometry args={[0.035, 10, 8]} /></mesh>
+    </group></group>
+  );
+}
+// Samai — the tall brass lamp with five wicks.
+function Samai({ position, scale = 1 }) {
+  return (
+    <group position={position} scale={scale}>
+      <mesh geometry={SAMAI} material={M.brass} />
+      {[0, 1, 2, 3, 4].map((k) => { const a = (k / 5) * Math.PI * 2; return (
+        <group key={k} position={[Math.cos(a) * 0.19, 1.26, Math.sin(a) * 0.19]}>
+          <mesh position-y={0.03} material={M.flame}><coneGeometry args={[0.016, 0.06, 6]} /></mesh>
+          <sprite position-y={0.05} scale={0.24} material={M.sprite} />
+        </group>); })}
     </group>
   );
 }
@@ -174,6 +204,7 @@ function Arch({ z, lantern = true, light = false }) {
         </group>
       ))}
       {lantern && <Lantern position={[0, 4.75, 0.1]} light={light} />}
+      {[-1.5, 1.5].map((x) => <Bell key={x} position={[x, 5.15, 0.2]} />)}
     </group>
   );
 }
@@ -273,6 +304,7 @@ function Gate({ fr }) {
       <Lantern position={[2.9, 3.4, 0.8]} light />
       <Beads points={[...swag([-2.6, 5.0, 0.45], [0, 5.55, 0.45], 0.35), ...swag([0, 5.55, 0.45], [2.6, 5.0, 0.45], 0.35), ...strand(-2.35, 4.9, 2.4, 0.45), ...strand(2.35, 4.9, 2.4, 0.45)]} colors={MARIGOLD} />
       <Garbo position={[-1.4, 0, 1.3]} scale={1.3} /><Garbo position={[1.4, 0, 1.3]} scale={1.3} />
+      <Samai position={[-2.7, 0, 1.1]} scale={1.2} /><Samai position={[2.7, 0, 1.1]} scale={1.2} />
     </group>
   );
 }
@@ -302,14 +334,14 @@ function Corridor({ low, lang, fr }) {
       {ARCH_Z.map((z, i) => <Arch key={z} z={z} light={low ? i === 0 || i === 4 : i % 2 === 0} />)}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <mesh position={[s * 3.5, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshStandardMaterial color="#b58d64" roughness={0.75} alphaMap={jali} alphaTest={0.5} side={THREE.DoubleSide} /></mesh>
-          <mesh position={[s * 4.0, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshBasicMaterial color={new THREE.Color(1.15, 0.45, 0.16)} toneMapped={false} /></mesh>
+          <mesh position={[s * 3.5, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshStandardMaterial color="#e9dcc4" roughness={0.6} alphaMap={jali} alphaTest={0.5} side={THREE.DoubleSide} /></mesh>
+          <mesh position={[s * 4.0, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshBasicMaterial color={new THREE.Color(1.25, 0.8, 0.45)} toneMapped={false} /></mesh>
           <mesh position={[s * 3.5, 5.7, -24]} material={M.gold}><boxGeometry args={[0.3, 0.18, 28]} /></mesh>
           <mesh position={[s * 3.5, 0.15, -24]} material={M.stone}><boxGeometry args={[0.35, 0.3, 28]} /></mesh>
         </group>
       ))}
       <Beads points={garlands.mg} colors={MARIGOLD} />
-      <Beads points={garlands.jas} colors={JASMINE} r={0.04} />
+      <Beads points={garlands.jas} colors={STRING} r={0.04} />
       <Beads points={garlands.rose} colors={ROSE} r={0.045} />
       {[[-15.5, 0], [-26.5, 1], [-41.5, 0]].map(([z, k]) => (
         <mesh key={z} rotation-x={-Math.PI / 2} position={[0, 0.012, z]}><planeGeometry args={[3.2, 3.2]} /><meshStandardMaterial map={rang[k]} transparent roughness={0.9} depthWrite={false} /></mesh>
@@ -323,15 +355,16 @@ function Corridor({ low, lang, fr }) {
 function Plaque({ e, i, z, lang, fr, low }) {
   const side = i % 2 ? 1 : -1;
   const t = useDisposable(() => TX.plaqueTexture(e, lang), [e, lang, fr]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.35, roughness: 0.75 }), [t]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.22, roughness: 0.75 }), [t]);
   return (
     <group position={[side * 2.35, 0, z]} rotation-y={-side * 0.62}>
       <mesh position-y={0.55} material={M.stone}><cylinderGeometry args={[0.16, 0.22, 1.1, 12]} /></mesh>
       <mesh position-y={1.12} material={M.gold}><cylinderGeometry args={[0.24, 0.2, 0.06, 16]} /></mesh>
       <Diya position={[0, 1.15, 0]} scale={1.2} light={!low} />
-      <group position-y={2.05}>
-        <mesh material={M.gold}><boxGeometry args={[1.76, 1.24, 0.07]} /></mesh>
-        <mesh position-z={0.037} material={mat}><planeGeometry args={[1.64, 1.12]} /></mesh>
+      <Samai position={[side * 1.05, 0, 0.15]} />
+      <group position-y={2.08}>
+        <mesh material={M.gold}><boxGeometry args={[1.78, 1.3, 0.07]} /></mesh>
+        <mesh position-z={0.037} material={mat}><planeGeometry args={[1.66, 1.17]} /></mesh>
       </group>
     </group>
   );
@@ -429,19 +462,21 @@ function Mandap({ low, lang, fr }) {
       <mesh position={[0, 0.12, 3.5]} material={M.stone}><boxGeometry args={[2.4, 0.24, 0.8]} /></mesh>
       {[[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]].map(([x, z]) => <Chori key={x + "" + z} x={x} z={z} mats={potMats} />)}
       <mesh position-y={4.05} material={M.gold}><boxGeometry args={[5.4, 0.26, 5.4]} /></mesh>
-      <mesh position-y={4.18} scale={[1, 0.75, 1]} material={M.velvetRed}><sphereGeometry args={[2.3, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+      <mesh position-y={4.18} scale={[1, 0.75, 1]} material={M.stone}><sphereGeometry args={[2.3, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
       <mesh position-y={4.2} rotation-x={Math.PI / 2} material={M.gold}><torusGeometry args={[2.32, 0.06, 8, 48]} /></mesh>
       <mesh position-y={5.85} geometry={KALASH} scale={1.2} material={M.gold} />
       <group position-z={2.75}><Toran w={5} y={3.88} z={0} /></group>
       <Beads points={beads.mg} colors={MARIGOLD} r={0.045} />
-      <Beads points={beads.jas} colors={JASMINE} r={0.038} />
+      <Beads points={beads.jas} colors={STRING} r={0.038} />
       <Beads points={beads.back} colors={MARIGOLD} r={0.06} />
-      <Beads points={beads.backJ} colors={JASMINE} r={0.05} />
+      <Beads points={beads.backJ} colors={ROSE} r={0.05} />
       <mesh position={[0, 3.3, -4.75]}><planeGeometry args={[9, 6.6]} /><meshBasicMaterial color={new THREE.Color(1.1, 0.4, 0.14)} toneMapped={false} /></mesh>
       <Curtain position={[-2.0, 2.2, 2.3]} rotation={[0, 0.35, 0]} />
       <Curtain position={[2.0, 2.2, 2.3]} rotation={[0, -0.35, 0]} />
       <mesh position-y={0.6} material={M.goldDark}><cylinderGeometry args={[0.45, 0.32, 0.32, 4]} /></mesh>
       <Fire position={[0, 0.78, 0]} low={low} />
+      <Samai position={[-2.9, 0.44, 2.9]} scale={1.1} /><Samai position={[2.9, 0.44, 2.9]} scale={1.1} />
+      {[-1.4, 1.4].map((x) => <Bell key={x} position={[x, 3.92, 2.62]} len={0.35} />)}
       <MangalKalash position={[0.95, 0.45, 0.95]} />
       <MangalKalash position={[-0.95, 0.45, 0.95]} />
       {[[-1.1, -1.1], [1.1, -1.1], [0, 1.6], [0, -1.6], [1.6, 0], [-1.6, 0]].map(([x, z]) => <Diya key={x + "_" + z} position={[x, 0.45, z]} />)}
@@ -452,21 +487,46 @@ function Mandap({ low, lang, fr }) {
   );
 }
 
-/* ---------- Act 5: night sky, palace skyline, fireworks ---------- */
-function Sky() {
-  const grad = useMemo(() => {
-    const c = document.createElement("canvas"); c.width = 4; c.height = 512; const x = c.getContext("2d");
-    const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, "#07051a"); g.addColorStop(0.55, "#2a0a2e"); g.addColorStop(0.85, "#5a1426"); g.addColorStop(1, "#8a2a1a");
-    x.fillStyle = g; x.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  }, []);
+/* ---------- Sky: golden morning at the gate, turning to a night of fireworks by the end ---------- */
+const lerp = (a, b, t) => a + (b - a) * t;
+function gradTex(stops) {
+  const c = document.createElement("canvas"); c.width = 4; c.height = 512; const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 512); stops.forEach(([o, col]) => g.addColorStop(o, col));
+  x.fillStyle = g; x.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function Sky({ bloom }) {
+  const { scene } = useThree();
+  const day = useMemo(() => gradTex([[0, "#f3c98e"], [0.45, "#fbe3bd"], [0.8, "#fff1d9"], [1, "#fff6e6"]]), []);
+  const night = useMemo(() => new THREE.MeshBasicMaterial({ map: gradTex([[0, "#07051a"], [0.55, "#2a0a2e"], [0.85, "#5a1426"], [1, "#8a2a1a"]]), fog: false, transparent: true, opacity: 0 }), []);
   const towers = useMemo(() => [...Array(9)].map((_, i) => ({ x: -26 + i * 6.5 + Math.random() * 2, h: 6 + Math.random() * 9, r: 1.2 + Math.random() * 1.4 })), []);
-  const dark = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1b0812", roughness: 1, fog: false }), []);
-  const win = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.9, 0.3), toneMapped: false, fog: false }), []);
+  const dark = useMemo(() => new THREE.MeshStandardMaterial({ color: "#eadcc6", roughness: 1, transparent: true, opacity: 0 }), []);
+  const win = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.9, 0.3), toneMapped: false, fog: false, transparent: true, opacity: 0 }), []);
+  const moon = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.5, 1.25), toneMapped: false, fog: false, transparent: true, opacity: 0 }), []);
+  const sun = useMemo(() => new THREE.SpriteMaterial({ map: glow, color: new THREE.Color(1.6, 1.25, 0.8), transparent: true, depthWrite: false, fog: false, toneMapped: false }), []);
+  const hemi = useRef(), amb = useRef(), dir = useRef(), stars = useRef();
+  const C = useMemo(() => ({ bgD: new THREE.Color("#f6e2c4"), bgN: new THREE.Color("#12020a"), fgD: new THREE.Color("#f0d6b2"), fgN: new THREE.Color("#1a030b"), hD: new THREE.Color("#fff1d8"), hN: new THREE.Color("#3a4a8a"), dD: new THREE.Color("#fff0d0"), dN: new THREE.Color("#9fb3ff"), tD: new THREE.Color("#eadcc6"), tN: new THREE.Color("#1b0812") }), []);
+  useFrame(() => {
+    const n = seg(S.ts, 3.0, 5.4);
+    if (scene.background?.isColor) scene.background.lerpColors(C.bgD, C.bgN, n);
+    if (scene.fog) { scene.fog.color.lerpColors(C.fgD, C.fgN, n); scene.fog.far = lerp(62, 55, n); }
+    hemi.current.intensity = lerp(0.45, 0.5, n); hemi.current.color.lerpColors(C.hD, C.hN, n);
+    amb.current.intensity = lerp(0.12, 0.22, n);
+    dir.current.intensity = lerp(0.75, 0.6, n); dir.current.color.lerpColors(C.dD, C.dN, n);
+    night.opacity = n; win.opacity = n; moon.opacity = n; sun.opacity = 1 - n;
+    dark.color.lerpColors(C.tD, C.tN, n); dark.opacity = seg(n, 0.1, 0.6);
+    if (stars.current) stars.current.visible = n > 0.2;
+    if (bloom.current?.luminanceMaterial) bloom.current.luminanceMaterial.threshold = lerp(1.7, 1, n);
+  });
   return (
     <group>
-      <mesh position={[0, 20, -100]}><planeGeometry args={[260, 70]} /><meshBasicMaterial map={grad} fog={false} /></mesh>
-      <Stars radius={90} depth={40} count={2500} factor={4} saturation={0} fade speed={0.6} />
-      <mesh position={[-22, 30, -95]}><sphereGeometry args={[3, 32, 16]} /><meshBasicMaterial color={new THREE.Color(1.6, 1.5, 1.25)} toneMapped={false} fog={false} /></mesh>
+      <ambientLight ref={amb} intensity={0.3} color="#ffd2b0" />
+      <hemisphereLight ref={hemi} args={["#fff1d8", "#c9a27a", 0.75]} />
+      <directionalLight ref={dir} position={[-10, 20, 10]} intensity={1.1} color="#fff0d0" />
+      <mesh position={[0, 20, -100]}><planeGeometry args={[260, 70]} /><meshBasicMaterial map={day} fog={false} /></mesh>
+      <mesh position={[0, 20, -99.5]} material={night}><planeGeometry args={[260, 70]} /></mesh>
+      <sprite position={[14, 16, -96]} scale={22} material={sun} />
+      <group ref={stars}><Stars radius={90} depth={40} count={2500} factor={4} saturation={0} fade speed={0.6} /></group>
+      <mesh position={[-22, 30, -95]} material={moon}><sphereGeometry args={[3, 32, 16]} /></mesh>
       <group position-z={-72}>
         {towers.map((t, i) => (
           <group key={i} position-x={t.x}>
@@ -540,17 +600,15 @@ function Petals({ count = 260 }) {
 
 /* ---------- the whole world ---------- */
 export default function World({ guest, low, lang, fr }) {
+  const bloom = useRef();
   return (
     <>
-      <color attach="background" args={["#12020a"]} />
-      <fog attach="fog" args={["#1a030b", 10, 55]} />
-      <ambientLight intensity={0.22} color="#ffd2b0" />
-      <hemisphereLight args={["#3a4a8a", "#3a0a14", 0.5]} />
-      <directionalLight position={[-10, 20, -30]} intensity={0.6} color="#9fb3ff" />
+      <color attach="background" args={["#f6e2c4"]} />
+      <fog attach="fog" args={["#f0d6b2", 12, 62]} />
       <Environment resolution={low ? 128 : 256} frames={1}>
-        <Lightformer form="rect" intensity={1.8} color="#ffd8a0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
-        <Lightformer form="rect" intensity={1.3} color="#ff8040" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[20, 4, 1]} />
-        <Lightformer form="rect" intensity={1.3} color="#ffb070" position={[8, 2, 0]} rotation-y={-Math.PI / 2} scale={[20, 4, 1]} />
+        <Lightformer form="rect" intensity={1.1} color="#ffd8a0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
+        <Lightformer form="rect" intensity={0.8} color="#ff8040" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[20, 4, 1]} />
+        <Lightformer form="rect" intensity={0.8} color="#ffb070" position={[8, 2, 0]} rotation-y={-Math.PI / 2} scale={[20, 4, 1]} />
         <Lightformer form="ring" intensity={2.5} color="#fff0d0" position={[0, 3, 6]} scale={3} />
       </Environment>
       <Rig />
@@ -558,11 +616,11 @@ export default function World({ guest, low, lang, fr }) {
       <Gate fr={fr} />
       <Corridor low={low} lang={lang} fr={fr} />
       <Mandap low={low} lang={lang} fr={fr} />
-      <Sky />
+      <Sky bloom={bloom} />
       <Fireworks low={low} />
       <Petals count={low ? 130 : 260} />
       <EffectComposer multisampling={low ? 0 : 4}>
-        <Bloom mipmapBlur intensity={1.15} luminanceThreshold={1} luminanceSmoothing={0.3} />
+        <Bloom ref={bloom} mipmapBlur intensity={1.15} luminanceThreshold={1} luminanceSmoothing={0.3} />
         <Vignette offset={0.22} darkness={0.78} />
       </EffectComposer>
     </>

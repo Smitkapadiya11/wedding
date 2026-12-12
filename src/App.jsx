@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import World from "./World";
 import { S, updateT } from "./store";
-import { W, faith, tr, num, fmtDate, fmtDay, fmtTime, guestFromHash, slug, calLink, waLink } from "./config";
+import { W, faith, tr, num, fmtDate, fmtEvDate, fmtTime, guestFromHash, slug, calLink, waLink, mapLink } from "./config";
 import { STR } from "./i18n";
 import { startMusic, stopMusic, chime } from "./audio";
 
@@ -13,13 +13,13 @@ const isTouch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coars
 function useCountdown(iso) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
-  const s = Math.max(0, Math.floor((new Date(iso) - now) / 1000));
+  const s = Math.floor((new Date(iso) - now) / 1000);
+  if (s <= 0) return null;
   return [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
 }
-
 function useReveal(dep) {
   useEffect(() => {
-    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.15 });
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.12 });
     document.querySelectorAll(".rv:not(.in)").forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [dep]);
@@ -46,10 +46,12 @@ export default function App() {
     const onMove = (e) => { if (e.pointerType === "mouse") { S.px = (e.clientX / innerWidth - 0.5) * 2; S.py = (e.clientY / innerHeight - 0.5) * 2; } };
     const onHash = () => setGuest(guestFromHash());
     addEventListener("scroll", onScroll, { passive: true }); addEventListener("resize", onScroll); addEventListener("pointermove", onMove); addEventListener("hashchange", onHash);
-    let raf, buzzed = 0;
+    let raf, buzzed = 0, ks = null;
     const tick = () => {
       if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, S.ts / 6)})`;
-      const c = Math.round(S.ts); setChap((p) => (p === c ? p : c));
+      if (!ks || !ks.length) ks = [...document.querySelectorAll("[data-k]")].map((el) => +el.dataset.k);
+      let c = 0; ks.forEach((k, i) => { if (S.ts + 0.3 >= k) c = i; });
+      setChap((p) => (p === c ? p : c));
       if (buzzed === 0 && S.ts > 0.25) { buzzed = 1; navigator.vibrate?.(28); }
       if (buzzed === 1 && S.ts > 1.45) { buzzed = 2; navigator.vibrate?.([14, 50, 14]); }
       raf = requestAnimationFrame(tick);
@@ -64,10 +66,7 @@ export default function App() {
   const enableGyro = async () => {
     if (!isTouch || typeof DeviceOrientationEvent === "undefined") return;
     try { if (DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return; } } catch { return; }
-    addEventListener("deviceorientation", (e) => {
-      if (e.gamma == null) return;
-      S.px = Math.max(-1, Math.min(1, e.gamma / 25)); S.py = Math.max(-1, Math.min(1, (e.beta - 45) / 25));
-    });
+    addEventListener("deviceorientation", (e) => { if (e.gamma == null) return; S.px = Math.max(-1, Math.min(1, e.gamma / 25)); S.py = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); });
   };
   const enter = (music) => {
     setStarted(true); S.started = true; scrollTo(0, 0); enableGyro();
@@ -94,12 +93,8 @@ export default function App() {
       {started && (
         <>
           <div className="top"><LangBtn /><button className="snd" aria-pressed={sound} onClick={toggle}><span className={"eq" + (sound ? " play" : "")}><i /><i /><i /></span>{sound ? s.music_on : s.music_off}</button></div>
-          <nav className="dots" aria-label="Chapters">
-            {s.chapters.map((c, i) => <button key={i} className={chap === i ? "on" : ""} onClick={() => go(i)} aria-label={c}><span>{c}</span></button>)}
-          </nav>
-          <nav className="chips" ref={chips} aria-label="Chapters">
-            {s.chapters.map((c, i) => <button key={i} className={chap === i ? "on" : ""} onClick={() => go(i)}>{c}</button>)}
-          </nav>
+          <nav className="dots" aria-label="Chapters">{s.chapters.map((c, i) => <button key={i} className={chap === i ? "on" : ""} onClick={() => go(i)} aria-label={c}><span>{c}</span></button>)}</nav>
+          <nav className="chips" ref={chips} aria-label="Chapters">{s.chapters.map((c, i) => <button key={i} className={chap === i ? "on" : ""} onClick={() => go(i)}>{c}</button>)}</nav>
         </>
       )}
 
@@ -109,16 +104,12 @@ export default function App() {
   );
 }
 
-function Toran() {
+function Garland() {
   return (
-    <svg className="toran" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
-      <rect x="0" y="0" width="400" height="10" fill="#c8102e" />
-      {[...Array(40)].map((_, i) => <circle key={"d" + i} cx={5 + i * 10} cy="5" r="1.6" fill="#ffe08a" />)}
-      {[...Array(20)].map((_, i) => i % 2 ? (
-        <path key={i} d={`M${i * 20 + 10} 10 q6 18 0 40 q-6 -22 0 -40z`} fill="#2f8a22" />
-      ) : (
-        <g key={i}><path d={`M${i * 20} 10 h20 l-10 26z`} fill={["#ffc21a", "#c8102e", "#1e8f4e", "#ff6a00"][(i / 2) % 4]} /><circle cx={i * 20 + 10} cy="20" r="3" fill="#eef4ff" /></g>
-      ))}
+    <svg className="garland" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 6 Q100 46 200 10 Q300 46 400 6" fill="none" stroke="#3d8b2f" strokeWidth="2" />
+      {[...Array(41)].map((_, i) => { const x = i * 10, t = (x % 200) / 200, y = 6 + Math.sin(t * Math.PI) * 30; return <circle key={i} cx={x} cy={y} r="4" fill={["#f48fb1", "#fff", "#f06292", "#ffd54f"][i % 4]} />; })}
+      {[40, 120, 160, 240, 280, 360].map((x, i) => <g key={i}><line x1={x} y1="10" x2={x} y2="44" stroke="#8a6a1a" strokeWidth="1" /><path d={`M${x - 6} 52 q6 -14 12 0 z`} fill="#d9a441" /><circle cx={x} cy="53" r="2" fill="#a8742a" /></g>)}
     </svg>
   );
 }
@@ -126,15 +117,15 @@ function Toran() {
 function Splash({ guest, s, lang, onEnter, LangBtn }) {
   return (
     <div className="splash" role="dialog" aria-label="Welcome">
-      <Toran />
-      <div className="petals" aria-hidden="true">{[...Array(14)].map((_, i) => <i key={i} style={{ "--x": `${(i * 37) % 100}%`, "--d": `${6 + (i % 5)}s`, "--del": `${-i * 0.7}s` }} />)}</div>
+      <Garland />
+      <div className="petals" aria-hidden="true">{[...Array(14)].map((_, i) => <i key={i} style={{ "--x": `${(i * 37) % 100}%`, "--d": `${7 + (i % 5)}s`, "--del": `${-i * 0.7}s` }} />)}</div>
       <LangBtn cls="corner" />
       <div className="splash-in">
-        <p className="inv">{tr(faith().invocation, lang)}</p>
-        <p className="kicker">{s.shubh}</p>
+        <p className="inv">{tr(W.invocations, lang)[1]}</p>
+        <p className="title">{tr(W.title, lang)}</p>
+        <h1 className="names"><span><small>{tr(W.prefix.groom, lang)}</small> {tr(W.groom, lang)}</span><em>{s.sang}</em><span><small>{tr(W.prefix.bride, lang)}</small> {tr(W.bride, lang)}</span></h1>
+        <p className="date">{fmtDate(W.weddingDate, lang)}</p>
         <p className="dear">{guest ? s.dear(guest) : s.invited}</p>
-        <h1 className="names"><span className="shine">{tr(W.bride, lang)}</span><em>{lang === "gu" ? "સંગ" : "&"}</em><span className="shine">{tr(W.groom, lang)}</span></h1>
-        <p className="sub">{fmtDate(W.weddingDate, lang)} · {tr(W.city, lang)}</p>
         <div className="row c">
           <button className="btn" onClick={() => onEnter(true)}>{s.open_music}</button>
           <button className="ghost" onClick={() => onEnter(false)}>{s.open_quiet}</button>
@@ -145,26 +136,31 @@ function Splash({ guest, s, lang, onEnter, LangBtn }) {
   );
 }
 
+const MapA = ({ q, label }) => <a className="map" href={mapLink(q)} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor" /></svg>{label}</a>;
+
 function Overlay({ guest, s, lang, go }) {
-  const [d, h, m, sec] = useCountdown(W.dateISO);
-  const [r, setR] = useState({ name: guest || "", count: "2", go: "yes", ev: "all", note: "" });
+  const cd = useCountdown(W.dateISO);
+  const [r, setR] = useState({ name: guest || "", count: "2", go: "yes", note: "" });
   const [gname, setGname] = useState("");
   const [copied, setCopied] = useState("");
   const set = (k) => (e) => setR({ ...r, [k]: e.target.value });
   const base = W.shareURL || location.href.split("#")[0];
   const gs = slug(gname), glink = gs ? `${base}#${encodeURIComponent(gs)}` : base;
-  const B = tr(W.bride, lang), G = tr(W.groom, lang), date = fmtDate(W.weddingDate, lang);
-  const inviteText = s.inviteMsg({ greet: tr(faith().greet, lang), guest: gname.trim(), bride: B, groom: G, date, venue: `${tr(W.venue, lang)}, ${tr(W.city, lang)}`, url: glink });
-  const rsvpText = s.rsvpMsg({ ...r, go: r.go === "yes" ? s.yes : s.no, ev: r.ev === "all" ? s.all : tr(W.events[+r.ev].n, lang) }, B, G);
+  const Gm = tr(W.groom, lang), Bd = tr(W.bride, lang), date = fmtDate(W.weddingDate, lang);
+  const greet = tr(faith().greet, lang), family = tr(W.familyName, lang);
+  const inviteText = s.inviteMsg({ greet, guest: gname.trim(), groom: Gm, bride: Bd, date, venue: `${tr(W.venue, lang)}, ${tr(W.venueAddr, lang)}`, url: glink, family });
+  const rsvpText = s.rsvpMsg({ greet, name: r.name, yes: r.go === "yes" ? s.yes : s.no, count: r.go === "yes" ? num(r.count, lang) : "", groom: Gm, bride: Bd, note: r.note });
   const copy = async (t) => { try { await navigator.clipboard.writeText(t); setCopied(s.copied); } catch { setCopied(s.copyFail); } setTimeout(() => setCopied(""), 2400); };
+  const wedding = W.events[W.events.length - 1];
 
   return (
     <main>
       <section data-k="0" className="sec hero">
         <div className="hero-in">
-          <p className="inv">{tr(faith().invocation, lang)}</p>
-          <h1 className="names big"><span className="shine">{B}</span><em>{lang === "gu" ? "સંગ" : "&"}</em><span className="shine">{G}</span></h1>
-          <p className="sub">{s.weds} · {date}</p>
+          <p className="inv">{tr(W.invocations, lang)[0]}</p>
+          <p className="title">{tr(W.title, lang)}</p>
+          <h1 className="names big"><span>{tr(W.prefix.groom, lang)} {Gm}</span><em>{s.sang}</em><span>{tr(W.prefix.bride, lang)} {Bd}</span></h1>
+          <p className="date">{date}</p>
         </div>
         <button className="seal-btn" onClick={() => go(1)} aria-label={s.tapSeal}><span className="ring" /><span className="ring r2" /><b>{tr(W.initials, lang)}</b><small>{s.tapSeal}</small></button>
         <p className="cue">{s.cue} ↓</p>
@@ -172,76 +168,90 @@ function Overlay({ guest, s, lang, go }) {
 
       <section data-k="1" className="sec">
         <div className="panel left rv">
-          <p className="eyebrow">{s.shubh}</p>
-          <h2>{s.blessing_h}</h2>
-          <p>{s.invite_p}</p>
+          <p className="inv sm">{tr(W.invocations, lang)[1]}</p>
+          <h2 className="h-dec">{s.parinay_h}</h2>
+          <p className="prose">{tr(W.parinay, lang)}</p>
           <div className="couple">
-            <div><small>{s.chiBride}</small><h3 className="nm">{B}</h3><p>{s.daughter(tr(W.brideParents, lang))}</p></div>
-            <div><small>{s.chiGroom}</small><h3 className="nm">{G}</h3><p>{s.son(tr(W.groomParents, lang))}</p></div>
+            <div><h3 className="nm">{tr(W.prefix.groom, lang)} {Gm}</h3><p>{s.son(tr(W.groomParents, lang))}</p><p className="tiny">{s.of(tr(W.groomCity, lang))}</p></div>
+            <div><h3 className="nm">{tr(W.prefix.bride, lang)} {Bd}</h3><p>{s.daughter(tr(W.brideParents, lang))}</p><p className="tiny">{s.of(tr(W.brideCity, lang))}</p></div>
           </div>
-          <details className="fam">
-            <summary>{s.family_more}</summary>
-            <h4>{s.darshan_h}</h4><ul>{tr(W.darshan, lang).map((x, i) => <li key={i}>{x}</li>)}</ul>
-            <h4>{s.swagat_h}</h4><ul>{tr(W.swagat, lang).map((x, i) => <li key={i}>{x}</li>)}</ul>
-            <h4>{s.tahuko_h}</h4><p className="tahuko">“{tr(W.tahuko, lang)}”</p>
-          </details>
-          {W.sample && <p className="tiny">{s.sample}</p>}
+          <div className="nim"><h4 className="h-line">{s.nimantrak}</h4>{tr(W.nimantrak, lang).map((n, i) => <p key={i}>{n}</p>)}</div>
         </div>
       </section>
 
       <section data-k="2" className="sec events">
-        <div className="ev-head panel rv"><h2>{s.events_h}</h2><p>{s.events_p}</p></div>
+        <div className="ev-head panel rv"><h2 className="h-dec">{s.events_h}</h2><p>{s.events_p}</p></div>
         {W.events.map((e, i) => (
           <article key={i} className={"panel ev rv " + (i % 2 ? "right" : "left")}>
-            <span className="when">{fmtDay(e.date, lang)} · {fmtTime(e.from, lang)} – {fmtTime(e.to, lang)}</span>
-            <h3 className="nm">{tr(e.n, lang)}</h3>
-            <p>{tr(e.p, lang)}</p>
-            <p className="dress"><b>{s.dress}:</b> {tr(e.dress, lang)}</p>
-            <a className="link" href={calLink(e, lang)} target="_blank" rel="noopener">＋ {s.cal}</a>
+            <h3 className="evn">॥ {tr(e.n, lang)} ॥</h3>
+            <p className="when">{fmtEvDate(e, lang)}</p>
+            <p className="when t">{fmtTime(e.from, lang)}</p>
+            {e.p && <p className="prose">{tr(e.p, lang)}</p>}
+            <p className="vn">({tr(e.venue, lang)})</p>
+            {e.dress && <p className="dress">{s.dress}: {tr(e.dress, lang)}</p>}
+            <div className="row sm"><MapA q={e.map} label={s.map} /><a className="link" href={calLink(e, lang)} target="_blank" rel="noopener">＋ {s.cal}</a></div>
           </article>
         ))}
       </section>
 
       <section data-k="3" className="sec day">
         <div className="panel center rv">
-          <h2>{s.day_h}</h2>
-          <div className="cd" role="timer" aria-label="Countdown">
-            {[d, h, m, sec].map((v, i) => <div key={i}><b>{num(String(v).padStart(2, "0"), lang)}</b><span>{s.units[i]}</span></div>)}
-          </div>
-          <p>{s.day_p(date)}</p>
+          {cd ? (<>
+            <h2>{s.day_h}</h2>
+            <div className="cd" role="timer" aria-label="Countdown">{cd.map((v, i) => <div key={i}><b>{num(String(v).padStart(2, "0"), lang)}</b><span>{s.units[i]}</span></div>)}</div>
+          </>) : (<>
+            <h2>{s.done_h} 🙏</h2>
+            <p className="prose">{s.done_p}</p>
+          </>)}
+          <p className="when">{fmtEvDate(wedding, lang)} · {fmtTime(wedding.from, lang)}</p>
+          <p className="tiny">{tr(W.tithi, lang)}</p>
         </div>
       </section>
 
       <section data-k="4" className="sec">
-        <div className="panel left rv">
-          <p className="eyebrow">{tr(W.city, lang)}</p>
-          <h2>{tr(W.venue, lang)}</h2>
-          <p>{tr(W.venueAddr, lang)}</p>
-          <div className="row">
-            <a className="btn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(W.mapQuery)}`} target="_blank" rel="noopener">{s.maps}</a>
-            <a className="ghost" href={calLink(W.events.find((e) => e.date === W.weddingDate) || W.events[0], lang)} target="_blank" rel="noopener">{s.save}</a>
+        <div className="panel left rv venue">
+          <div><h4 className="h-line">{s.lagna_sthal}</h4><h2>{tr(W.venue, lang)}</h2><p>{tr(W.venueAddr, lang)}</p>
+            <div className="row"><a className="btn" href={mapLink(W.mapQuery)} target="_blank" rel="noopener">{s.maps}</a><a className="ghost" href={calLink(wedding, lang)} target="_blank" rel="noopener">{s.save}</a></div></div>
+          <div className="home"><h4 className="h-line">{s.aangnu}</h4><p className="pill">{tr(W.home.name, lang)}</p><p>{tr(W.home.addr, lang)}</p>
+            <p className="phones">{W.home.phones.map((p) => <a key={p} href={`tel:+91${p.replace(/\s/g, "")}`}>{p}</a>)}</p>
+            <MapA q={W.home.map} label={s.map} /></div>
+        </div>
+      </section>
+
+      <section data-k="4.5" className="sec fam-sec">
+        <div className="panel wide rv">
+          <h2 className="h-dec">{s.family_h}</h2>
+          <div className="fam-grid">
+            {W.families.map((f, i) => (
+              <div key={i} className={f.wide ? "fg wide" : "fg"}><h4>॥ {tr(f.h, lang)} ॥</h4><ul>{tr(f, lang).map((x, j) => <li key={j}>{x}</li>)}</ul></div>
+            ))}
           </div>
-          <ul className="facts">{s.facts.map((f, i) => <li key={i}>{f}</li>)}</ul>
+          <div className="farmaish"><h4>॥ {tr(W.farmaish.h, lang)} ॥</h4><p>{tr(W.farmaish.text, lang)}</p><p className="by">{tr(W.farmaish.by, lang)}</p></div>
         </div>
       </section>
 
       <section data-k="5" className="sec">
         <form className="panel right rv" onSubmit={(e) => e.preventDefault()}>
           <h2>{s.rsvp_h}</h2>
+          <p className="prose">{tr(W.closing, lang)}</p>
+          <p className="ok">{tr(W.okNote, lang)}</p>
           <label>{s.name}<input id="r-name" value={r.name} onChange={set("name")} placeholder={s.name_ph} autoComplete="name" /></label>
-          <div className="seg" role="radiogroup" aria-label={s.response}>
+          <div className="seg" role="radiogroup" aria-label={s.rsvp_h}>
             {[["yes", s.yes], ["no", s.no]].map(([v, l]) => <button type="button" key={v} role="radio" aria-checked={r.go === v} className={r.go === v ? "on" : ""} onClick={() => setR({ ...r, go: v })}>{l}</button>)}
           </div>
-          <div className="row nomt">
-            <label className="f1">{s.guests}<select id="r-count" value={r.count} onChange={set("count")}>{["1", "2", "3", "4", "5", "6+"].map((v) => <option key={v} value={v}>{num(v, lang)}</option>)}</select></label>
-            <label className="f2">{s.evs}<select id="r-ev" value={r.ev} onChange={set("ev")}><option value="all">{s.all}</option>{W.events.map((e, i) => <option key={i} value={i}>{tr(e.n, lang)}</option>)}</select></label>
-          </div>
+          {r.go === "yes" && <label>{s.guests}<select id="r-count" value={r.count} onChange={set("count")}>{["1", "2", "3", "4", "5", "6", "7", "8"].map((v) => <option key={v} value={v}>{num(v, lang)}</option>)}</select></label>}
           <label>{s.blessing}<input id="r-note" value={r.note} onChange={set("note")} placeholder={s.blessing_ph} /></label>
           <a className="btn wide wa" href={waLink(rsvpText, W.hostPhone)} target="_blank" rel="noopener">{s.send}</a>
         </form>
       </section>
 
       <section data-k="6" className="sec finale">
+        <div className="panel center rv blessing">
+          <h4 className="h-line">{s.aashirvad_h}</h4>
+          <p className="prose">{tr(W.aashirvad, lang)}</p>
+          <p className="tiny">{s.waiting}</p>
+          <p className="famname">॥ {family} ॥</p>
+        </div>
         <form className="panel center rv" onSubmit={(e) => e.preventDefault()}>
           <h2>{s.share_h}</h2>
           <p>{s.share_p}</p>
@@ -253,7 +263,7 @@ function Overlay({ guest, s, lang, go }) {
           </div>
           <p className="tiny" aria-live="polite">{copied}</p>
         </form>
-        <footer>{s.footer} · Crafted by Kapadiya & Sons · <a href="https://www.kapadiya.tech/" target="_blank" rel="noopener">kapadiya.tech</a></footer>
+        <footer>Crafted by Kapadiya & Sons · <a href="https://www.kapadiya.tech/" target="_blank" rel="noopener">kapadiya.tech</a></footer>
       </section>
     </main>
   );
