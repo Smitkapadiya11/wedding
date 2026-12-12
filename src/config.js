@@ -13,7 +13,7 @@ export const W = {
   venueAddr: "Dumas Road, Surat, Gujarat",
   mapQuery: "Dumas Road Surat",
   hostPhone: "", // e.g. "919876543210" — RSVPs arrive here on WhatsApp; blank lets the guest choose
-  shareURL: "https://claude.ai/artifact/D7b26AyGTqNRxfGBWC1k9x",
+  shareURL: "https://wedding-iota-seven-47.vercel.app/",
   sample: true, // shows the "sample details" note — set false once real details are in
   events: [
     { n: "Mehendi", date: "2027-02-10", from: "16:00", to: "20:00", dress: "Shades of green", p: "Henna, folk songs and masala chai on the lawns." },
