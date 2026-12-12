@@ -43,7 +43,7 @@ const glow = TX.glowTexture();
 const M = {
   gold: new THREE.MeshStandardMaterial({ ...pbr("gold", [2, 2]), metalness: 1, roughness: 1, normalScale: new THREE.Vector2(0.5, 0.5) }),
   goldDark: new THREE.MeshStandardMaterial({ ...pbr("gold", [2, 2]), color: "#b9874a", metalness: 1, roughness: 1.2 }),
-  stone: new THREE.MeshStandardMaterial({ ...pbr("relief", [0.62, 0.62]), roughness: 1, normalScale: new THREE.Vector2(0.9, 0.9) }),
+  stone: new THREE.MeshStandardMaterial({ ...pbr("relief", [1.0, 1.0]), roughness: 1, normalScale: new THREE.Vector2(0.45, 0.45) }),
   marble: new THREE.MeshStandardMaterial({ ...pbr("marble", [1, 1]), roughness: 1 }),
   brass: new THREE.MeshStandardMaterial({ ...pbr("brass", [2, 2]), metalness: 1, roughness: 1, side: THREE.DoubleSide }),
   plinth: new THREE.MeshStandardMaterial({ ...pbr("marble", [3, 1]), roughness: 1 }),
@@ -362,7 +362,7 @@ function Gate({ fr }) {
 
 const ARCH_Z = [-10, -15.5, -21, -26.5, -32, -37.5];
 function Corridor({ low, lang, fr }) {
-  const jali = useMemo(() => TX.jaliTexture(), []);
+  const jali = useMemo(() => { const t = TX.jaliTexture(); t.repeat.set(16, 3); return t; }, []);
   const wallTex = useMemo(() => pbr("marble", [5, 1]), []);
   const floor = useMemo(() => pbr("floor", [8, 36], { mtl: true }), []);
   const rang = useMemo(() => [TX.rangoliTexture(0), TX.rangoliTexture(1)], []);
@@ -381,13 +381,13 @@ function Corridor({ low, lang, fr }) {
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, -26]}>
         <planeGeometry args={[16, 72]} />
         {low ? <meshStandardMaterial {...floor} roughness={1} metalness={1} envMapIntensity={1.2} />
-          : <MeshReflectorMaterial {...floor} resolution={1024} blur={[200, 60]} mixBlur={0.6} mixStrength={1.1} mirror={0.35} roughness={1} metalness={1} depthScale={0.6} minDepthThreshold={0.5} maxDepthThreshold={1.3} />}
+          : <MeshReflectorMaterial {...floor} resolution={1024} blur={[200, 60]} mixBlur={0.6} mixStrength={1.1} mirror={0.2} roughness={1} metalness={1} depthScale={0.6} minDepthThreshold={0.5} maxDepthThreshold={1.3} />}
       </mesh>
       {ARCH_Z.map((z, i) => <Arch key={z} z={z} light={low ? i === 0 || i === 4 : i % 2 === 0} />)}
       {[-1, 1].map((s) => (
         <group key={s}>
           <mesh position={[s * 3.5, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshStandardMaterial {...wallTex} roughness={1} alphaMap={jali} alphaTest={0.5} side={THREE.DoubleSide} /></mesh>
-          <mesh position={[s * 4.0, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshBasicMaterial color={new THREE.Color(1.25, 0.8, 0.45)} toneMapped={false} /></mesh>
+          <mesh position={[s * 4.0, 2.8, -24]} rotation-y={-s * Math.PI / 2}><planeGeometry args={[28, 5.6]} /><meshBasicMaterial color={new THREE.Color(0.95, 0.72, 0.5)} toneMapped={false} /></mesh>
           <mesh position={[s * 3.5, 5.7, -24]} material={M.gold}><boxGeometry args={[0.3, 0.18, 28]} /></mesh>
           <mesh position={[s * 3.5, 0.15, -24]} material={M.stone}><boxGeometry args={[0.35, 0.3, 28]} /></mesh>
         </group>
@@ -688,8 +688,8 @@ export default function World({ guest, low, lang, fr }) {
       <Fireworks key={low ? "lo" : "hi"} low={low} />
       <Petals key={low ? "lo" : "hi"} count={low ? 130 : 260} />
       <EffectComposer multisampling={0} enableNormalPass={false}>
-        {Q === "hd" ? <N8AO aoRadius={0.9} distanceFalloff={0.8} intensity={2.2} quality="medium" halfRes /> : <></>}
-        <Bloom ref={bloom} mipmapBlur intensity={0.75} luminanceThreshold={1.05} luminanceSmoothing={0.25} radius={0.7} />
+        {Q === "hd" ? <N8AO aoRadius={0.8} distanceFalloff={0.8} intensity={1.6} quality="performance" halfRes /> : <></>}
+        <Bloom ref={bloom} mipmapBlur intensity={0.55} luminanceThreshold={1.05} luminanceSmoothing={0.25} radius={0.7} />
         <HueSaturation saturation={0.04} />
         <BrightnessContrast contrast={0.06} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import World from "./World";
 import { S, updateT } from "./store";
-import { W, faith, tr, num, fmtDate, fmtEvDate, fmtTime, guestFromHash, slug, calLink, waLink, mapLink } from "./config";
+import { W, faith, tr, num, fmtDate, fmtEvDate, fmtDay, fmtTime, guestFromHash, slug, calLink, waLink, mapLink } from "./config";
 import { STR } from "./i18n";
 import { startMusic, stopMusic, chime } from "./audio";
 import Lenis from "lenis";
@@ -35,6 +35,7 @@ export default function App() {
   const [low, setLow] = useState(() => innerWidth < 760 || isTouch || (navigator.hardwareConcurrency || 8) <= 4);
   const [chap, setChap] = useState(0);
   const [fr, setFr] = useState(0);
+  const [paused, setPaused] = useState(false);
   const bar = useRef(), chips = useRef();
   const s = STR[lang];
 
@@ -52,8 +53,13 @@ export default function App() {
     const tick = () => {
       if (bar.current) bar.current.style.transform = `scaleX(${Math.min(1, S.ts / 6)})`;
       if (!ks || !ks.length) ks = [...document.querySelectorAll("[data-k]")].map((el) => +el.dataset.k);
-      let c = 0; ks.forEach((k, i) => { if (S.ts + 0.3 >= k) c = i; });
+      const y = innerHeight * 0.45; let c = 0;
+      document.querySelectorAll("[data-nav]").forEach((el, i) => { if (el.getBoundingClientRect().top <= y) c = i; });
       setChap((p) => (p === c ? p : c));
+      // while a solid page fills the screen the 3D is hidden — stop rendering so reading stays smooth
+      let covered = false;
+      document.querySelectorAll(".page").forEach((el) => { const r = el.getBoundingClientRect(); if (r.top <= 0 && r.bottom >= innerHeight) covered = true; });
+      setPaused((p) => (p === covered ? p : covered));
       if (buzzed === 0 && S.ts > 0.25) { buzzed = 1; navigator.vibrate?.(28); }
       if (buzzed === 1 && S.ts > 1.45) { buzzed = 2; navigator.vibrate?.([14, 50, 14]); }
       raf = requestAnimationFrame(tick);
@@ -82,7 +88,7 @@ export default function App() {
     if (music) { startMusic(); chime(); setSound(true); }
   };
   const toggle = () => { if (sound) stopMusic(); else startMusic(); setSound(!sound); };
-  const go = (i) => { const el = document.querySelectorAll("[data-k]")[i]; if (!el) return; if (window.__lenis) window.__lenis.scrollTo(el, { duration: 1.8 }); else el.scrollIntoView({ behavior: "smooth" }); };
+  const go = (i) => { const el = document.querySelectorAll("[data-nav]")[i]; if (!el) return; if (window.__lenis) window.__lenis.scrollTo(el, { duration: 1.8 }); else el.scrollIntoView({ behavior: "smooth" }); };
   const LangBtn = ({ cls = "" }) => (
     <button className={"lang " + cls} onClick={() => setLang(lang === "gu" ? "en" : "gu")} aria-label="Change language">
       <span className={lang === "gu" ? "on" : ""}>ગુજરાતી</span><span className={lang === "en" ? "on" : ""}>EN</span>
@@ -92,7 +98,7 @@ export default function App() {
   return (
     <>
       <div className="gl" aria-hidden="true">
-        <Canvas flat shadows="soft" dpr={low ? [1, 1.5] : [1, 1.75]} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }} camera={{ position: [0, 1.35, 4.4], fov: 42, near: 0.1, far: 220 }}>
+        <Canvas frameloop={paused ? "never" : "always"} flat shadows="soft" dpr={low ? [1, 1.5] : [1, 1.75]} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }} camera={{ position: [0, 1.35, 4.4], fov: 42, near: 0.1, far: 220 }}>
           <PerformanceMonitor onDecline={() => setLow(true)} />
           <Suspense fallback={null}><World guest={guest} low={low} lang={lang} fr={fr} /></Suspense>
         </Canvas>
@@ -137,8 +143,8 @@ function Splash({ guest, s, lang, onEnter, LangBtn }) {
         <Mandala className="bg" />
         <Lotus className="top" />
         <p className="inv">{tr(W.invocations, lang)[1]}</p>
-        <p className="title foil">{tr(W.title, lang)}</p>
-        <h1 className="names"><span className="foil"><small>{tr(W.prefix.groom, lang)}</small> {tr(W.groom, lang)}</span><em>{s.sang}</em><span className="foil"><small>{tr(W.prefix.bride, lang)}</small> {tr(W.bride, lang)}</span></h1>
+        <p className="title">{tr(W.title, lang)}</p>
+        <h1 className="couple-names"><span>{tr(W.prefix.groom, lang)} {tr(W.groom, lang)}</span><em>{s.sang}</em><span>{tr(W.prefix.bride, lang)} {tr(W.bride, lang)}</span></h1>
         <Divider className="on" />
         <p className="date">{fmtDate(W.weddingDate, lang)}</p>
         <p className="dear">{guest ? s.dear(guest) : s.invited}</p>
@@ -164,92 +170,135 @@ function Overlay({ guest, s, lang, go }) {
   const base = W.shareURL || location.href.split("#")[0];
   const gs = slug(gname), glink = gs ? `${base}#${encodeURIComponent(gs)}` : base;
   const Gm = tr(W.groom, lang), Bd = tr(W.bride, lang), date = fmtDate(W.weddingDate, lang);
+  const pg = tr(W.prefix.groom, lang), pb = tr(W.prefix.bride, lang);
   const greet = tr(faith().greet, lang), family = tr(W.familyName, lang);
   const inviteText = s.inviteMsg({ greet, guest: gname.trim(), groom: Gm, bride: Bd, date, venue: `${tr(W.venue, lang)}, ${tr(W.venueAddr, lang)}`, url: glink, family });
   const rsvpText = s.rsvpMsg({ greet, name: r.name, yes: r.go === "yes" ? s.yes : s.no, count: r.go === "yes" ? num(r.count, lang) : "", groom: Gm, bride: Bd, note: r.note });
   const copy = async (t) => { try { await navigator.clipboard.writeText(t); setCopied(s.copied); } catch { setCopied(s.copyFail); } setTimeout(() => setCopied(""), 2400); };
   const wedding = W.events[W.events.length - 1];
+  const Couple = ({ cls = "" }) => (
+    <h1 className={"couple-names " + cls}><span>{pg} {Gm}</span><em>{s.sang}</em><span>{pb} {Bd}</span></h1>
+  );
 
   return (
     <main>
-      <section data-k="0" className="sec hero">
-        <div className="hero-in">
+      {/* 1 — opening scene over the 3D envelope */}
+      <section data-k="0" data-nav className="scene hero">
+        <div className="scene-title">
           <p className="inv">{tr(W.invocations, lang)[0]}</p>
           <p className="title">{tr(W.title, lang)}</p>
-          <h1 className="names big"><span>{tr(W.prefix.groom, lang)} {Gm}</span><em>{s.sang}</em><span>{tr(W.prefix.bride, lang)} {Bd}</span></h1>
+          <Couple />
           <p className="date">{date}</p>
         </div>
         <button className="seal-btn" onClick={() => go(1)} aria-label={s.tapSeal}><span className="ring" /><span className="ring r2" /><b>{tr(W.initials, lang)}</b><small>{s.tapSeal}</small></button>
         <p className="cue">{s.cue} ↓</p>
       </section>
+      <section data-k="1" className="scene short" aria-hidden="true" />
 
-      <section data-k="1" className="sec">
-        <div className="panel left rv"><Corners />
-          <p className="inv sm">{tr(W.invocations, lang)[1]}</p>
-          <h2 className="h-dec">{s.parinay_h}</h2><Divider />
+      {/* 2 — the kankotri page */}
+      <section data-k="1.35" data-nav className="page">
+        <div className="sheet rv">
+          <Corners />
+          <p className="inv">{tr(W.invocations, lang)[1]}</p>
+          <p className="title">{tr(W.title, lang)}</p>
+          <Couple cls="sm" />
+          <p className="date">{date}</p>
+          <p className="tithi">{tr(W.tithi, lang)}</p>
+          <Divider />
+          <h2>{s.parinay_h}</h2>
           <p className="prose">{tr(W.parinay, lang)}</p>
-          <div className="couple">
-            <div><h3 className="nm">{tr(W.prefix.groom, lang)} {Gm}</h3><p>{s.son(tr(W.groomParents, lang))}</p><p className="tiny">{s.of(tr(W.groomCity, lang))}</p></div>
-            <div><h3 className="nm">{tr(W.prefix.bride, lang)} {Bd}</h3><p>{s.daughter(tr(W.brideParents, lang))}</p><p className="tiny">{s.of(tr(W.brideCity, lang))}</p></div>
+          <div className="pair">
+            <div><h3>{pg} {Gm}</h3><p>{s.son(tr(W.groomParents, lang))}</p><p className="muted">{s.of(tr(W.groomCity, lang))}</p></div>
+            <div><h3>{pb} {Bd}</h3><p>{s.daughter(tr(W.brideParents, lang))}</p><p className="muted">{s.of(tr(W.brideCity, lang))}</p></div>
           </div>
-          <div className="nim"><h4 className="h-line">{s.nimantrak}</h4>{tr(W.nimantrak, lang).map((n, i) => <p key={i}>{n}</p>)}</div>
+          <Divider />
+          <h2>{s.nimantrak}</h2>
+          <ul className="names-list">{tr(W.nimantrak, lang).map((n, i) => <li key={i}>{n}</li>)}</ul>
         </div>
       </section>
 
-      <section data-k="2" className="sec events">
-        <div className="ev-head panel rv"><h2 className="h-dec">{s.events_h}</h2><Divider /><p>{s.events_p}</p></div>
-        {W.events.map((e, i) => (
-          <article key={i} className={"panel ev rv " + (i % 2 ? "right" : "left")}><Corners /><Corners />
-            <h3 className="evn">॥ {tr(e.n, lang)} ॥</h3>
-            <p className="when">{fmtEvDate(e, lang)}</p>
-            <p className="when t">{fmtTime(e.from, lang)}</p>
-            {e.p && <p className="prose">{tr(e.p, lang)}</p>}
-            <p className="vn">({tr(e.venue, lang)})</p>
-            {e.dress && <p className="dress">{s.dress}: {tr(e.dress, lang)}</p>}
-            <div className="row sm"><MapA q={e.map} label={s.map} /><a className="link" href={calLink(e, lang)} target="_blank" rel="noopener">＋ {s.cal}</a></div>
-          </article>
-        ))}
+      {/* 3 — walk through the palace corridor */}
+      <section data-k="2" className="scene tall">
+        <div className="scene-title sticky"><p className="eyebrow">{s.events_h}</p><p className="scene-sub">{s.events_p}</p></div>
       </section>
 
-      <section data-k="3" className="sec day">
-        <div className="panel center rv"><Corners />
+      {/* 4 — the ceremonies page */}
+      <section data-k="2.75" data-nav className="page">
+        <div className="sheet wide rv">
+          <Corners />
+          <h2 className="big-h">{s.events_h}</h2>
+          <Divider />
+          <ol className="timeline">
+            {W.events.map((e, i) => (
+              <li key={i} className="ev rv">
+                <div className="ev-date"><b>{num(String(+e.date.slice(8)), lang)}</b><span>{fmtDay(e.date, lang).split(",")[0]}</span></div>
+                <div className="ev-body">
+                  <h3>{tr(e.n, lang)}</h3>
+                  <p className="when">{fmtEvDate(e, lang)}</p>
+                  <p className="time">{fmtTime(e.from, lang)}</p>
+                  {e.p && <p className="prose sm">{tr(e.p, lang)}</p>}
+                  <p className="vn">{tr(e.venue, lang)}</p>
+                  {e.dress && <p className="dress">{s.dress}: {tr(e.dress, lang)}</p>}
+                  <div className="ev-links"><MapA q={e.map} label={s.map} /><a className="link" href={calLink(e, lang)} target="_blank" rel="noopener">＋ {s.cal}</a></div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* 5 — the chori, the wedding moment */}
+      <section data-k="3" data-nav className="scene">
+        <div className="moment rv">
           {cd ? (<>
-            <h2>{s.day_h}</h2>
+            <p className="eyebrow">{s.day_h}</p>
             <div className="cd" role="timer" aria-label="Countdown">{cd.map((v, i) => <div key={i}><b>{num(String(v).padStart(2, "0"), lang)}</b><span>{s.units[i]}</span></div>)}</div>
           </>) : (<>
-            <h2>{s.done_h} 🙏</h2>
-            <p className="prose">{s.done_p}</p>
+            <p className="moment-h">{s.done_h} 🙏</p>
+            <p>{s.done_p}</p>
           </>)}
           <p className="when">{fmtEvDate(wedding, lang)} · {fmtTime(wedding.from, lang)}</p>
-          <p className="tiny">{tr(W.tithi, lang)}</p>
         </div>
       </section>
 
-      <section data-k="4" className="sec">
-        <div className="panel left rv venue"><Corners />
-          <div><h4 className="h-line">{s.lagna_sthal}</h4><h2>{tr(W.venue, lang)}</h2><p>{tr(W.venueAddr, lang)}</p>
-            <div className="row"><a className="btn" href={mapLink(W.mapQuery)} target="_blank" rel="noopener">{s.maps}</a><a className="ghost" href={calLink(wedding, lang)} target="_blank" rel="noopener">{s.save}</a></div></div>
-          <div className="home"><h4 className="h-line">{s.aangnu}</h4><p className="pill">{tr(W.home.name, lang)}</p><p>{tr(W.home.addr, lang)}</p>
-            <p className="phones">{W.home.phones.map((p) => <a key={p} href={`tel:+91${p.replace(/\s/g, "")}`}>{p}</a>)}</p>
-            <MapA q={W.home.map} label={s.map} /></div>
+      {/* 6 — venue page */}
+      <section data-k="3.6" data-nav className="page">
+        <div className="sheet rv">
+          <Corners />
+          <p className="eyebrow">{s.lagna_sthal}</p>
+          <h2 className="big-h">{tr(W.venue, lang)}</h2>
+          <p className="lead">{tr(W.venueAddr, lang)}</p>
+          <div className="row c"><a className="btn" href={mapLink(W.mapQuery)} target="_blank" rel="noopener">{s.maps}</a><a className="ghost" href={calLink(wedding, lang)} target="_blank" rel="noopener">{s.save}</a></div>
+          <Divider />
+          <p className="eyebrow">{s.aangnu}</p>
+          <h3 className="home-name">{tr(W.home.name, lang)}</h3>
+          <p className="lead">{tr(W.home.addr, lang)}</p>
+          <p className="phones">{W.home.phones.map((p) => <a key={p} href={`tel:+91${p.replace(/\s/g, "")}`}>📞 {p}</a>)}</p>
+          <div className="row c"><MapA q={W.home.map} label={s.map} /></div>
         </div>
       </section>
 
-      <section data-k="4.5" className="sec fam-sec">
-        <div className="panel wide rv"><Corners />
-          <h2 className="h-dec">{s.family_h}</h2><Divider />
+      {/* 7 — family page */}
+      <section data-k="4.2" data-nav className="page">
+        <div className="sheet wide rv">
+          <Corners />
+          <h2 className="big-h">{s.family_h}</h2>
+          <Divider />
           <div className="fam-grid">
             {W.families.map((f, i) => (
-              <div key={i} className={f.wide ? "fg wide" : "fg"}><h4>॥ {tr(f.h, lang)} ॥</h4><ul>{tr(f, lang).map((x, j) => <li key={j}>{x}</li>)}</ul></div>
+              <div key={i} className={f.wide ? "fg wide" : "fg"}><h3>{tr(f.h, lang)}</h3><ul>{tr(f, lang).map((x, j) => <li key={j}>{x}</li>)}</ul></div>
             ))}
           </div>
-          <div className="farmaish"><h4>॥ {tr(W.farmaish.h, lang)} ॥</h4><p>{tr(W.farmaish.text, lang)}</p><p className="by">{tr(W.farmaish.by, lang)}</p></div>
+          <div className="farmaish"><h3>{tr(W.farmaish.h, lang)}</h3><p>“{tr(W.farmaish.text, lang)}”</p><p className="by">— {tr(W.farmaish.by, lang)}</p></div>
         </div>
       </section>
 
-      <section data-k="5" className="sec">
-        <form className="panel right rv" onSubmit={(e) => e.preventDefault()}><Corners />
-          <h2>{s.rsvp_h}</h2>
+      {/* 8 — reply page */}
+      <section data-k="4.8" data-nav className="page">
+        <form className="sheet rv" onSubmit={(e) => e.preventDefault()}>
+          <Corners />
+          <h2 className="big-h">{s.rsvp_h}</h2>
+          <Divider />
           <p className="prose">{tr(W.closing, lang)}</p>
           <p className="ok">{tr(W.okNote, lang)}</p>
           <label>{s.name}<input id="r-name" value={r.name} onChange={set("name")} placeholder={s.name_ph} autoComplete="name" /></label>
@@ -262,23 +311,24 @@ function Overlay({ guest, s, lang, go }) {
         </form>
       </section>
 
-      <section data-k="6" className="sec finale">
-        <div className="panel center rv blessing"><Corners />
-          <h4 className="h-line">{s.aashirvad_h}</h4>
-          <p className="prose">{tr(W.aashirvad, lang)}</p>
-          <p className="tiny">{s.waiting}</p>
-          <p className="famname">॥ {family} ॥</p>
+      {/* 9 — finale under the fireworks */}
+      <section data-k="6" data-nav className="scene finale">
+        <div className="moment rv">
+          <p className="eyebrow">{s.aashirvad_h}</p>
+          <p>{tr(W.aashirvad, lang)}</p>
+          <p className="fam-name">॥ {family} ॥</p>
         </div>
-        <form className="panel center rv" onSubmit={(e) => e.preventDefault()}><Corners />
+        <form className="sheet share rv" onSubmit={(e) => e.preventDefault()}>
+          <Corners />
           <h2>{s.share_h}</h2>
-          <p>{s.share_p}</p>
+          <p className="muted">{s.share_p}</p>
           <label>{s.gname}<input id="g-name" value={gname} onChange={(e) => setGname(e.target.value)} placeholder={s.gname_ph} /></label>
           <div className="out" aria-live="polite">{decodeURIComponent(glink)}</div>
           <div className="row c">
             <a className="btn wa" href={waLink(inviteText)} target="_blank" rel="noopener">{s.share}</a>
             <button type="button" className="ghost" onClick={() => copy(glink)}>{s.copy}</button>
           </div>
-          <p className="tiny" aria-live="polite">{copied}</p>
+          <p className="muted" aria-live="polite">{copied}</p>
         </form>
         <footer>Crafted by Kapadiya & Sons · <a href="https://www.kapadiya.tech/" target="_blank" rel="noopener">kapadiya.tech</a></footer>
       </section>
