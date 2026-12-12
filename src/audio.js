@@ -28,6 +28,24 @@ function play(buf, at, gain, pan = 0) {
   s.buffer = buf; g.gain.value = gain; p.pan.value = pan;
   s.connect(g).connect(p).connect(bus); s.start(at);
 }
+// Dhol — garba rhythm: deep "dha" and bright "ta" strokes.
+let noiseBuf;
+function dhol(at, kind, gain) {
+  if (kind === "D") {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(110, at); o.frequency.exponentialRampToValueAtTime(48, at + 0.25);
+    g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
+    o.connect(g).connect(bus); o.start(at); o.stop(at + 0.45);
+  } else {
+    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf; f.type = "bandpass"; f.frequency.value = 2200; f.Q.value = 1.2;
+    g.gain.setValueAtTime(gain * 0.7, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.09);
+    n.connect(f).connect(g).connect(bus); n.start(at); n.stop(at + 0.12);
+  }
+}
+const TAAL = ["D", "-", "T", "D", "T", "-", "D", "T"];
+
 function schedule() {
   const beat = 0.42;
   while (nextAt < ctx.currentTime + 0.6) {
@@ -41,6 +59,8 @@ function schedule() {
       if (!buffers[key]) buffers[key] = pluck(tf, 5, 0.9994, 0.9);
       play(buffers[key], nextAt, 0.32, -0.3 + ((step / 2) % 4) * 0.2);
     }
+    const tk = TAAL[step % TAAL.length];
+    if (tk !== "-" && step >= 16) dhol(nextAt, tk, tk === "D" ? 0.55 : 0.35);
     step++; nextAt += beat;
   }
 }
